@@ -339,6 +339,8 @@ export interface AppState {
   bodyLog: BodyCheckIn[]
   /** Sets logged in Train, one entry per exercise per day, oldest first. */
   liftLog: LiftEntry[]
+  /** The user's own notes for each exercise, by exercise id; kept across days. */
+  exerciseNotes: Record<string, string>
 }
 
 /** One logged set. Weighted lifts fill weight and reps, bodyweight moves reps, holds seconds. */

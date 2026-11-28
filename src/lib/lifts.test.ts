@@ -97,4 +97,17 @@ describe('backups', () => {
     delete old.liftLog
     expect(importState(JSON.stringify(old)).liftLog).toEqual([])
   })
+
+  it('keep exercise notes, and drop unknown exercises, blank notes and oversized text', () => {
+    const s = defaultState()
+    s.exerciseNotes = { bench: 'Seat on 4, wide grip', lateral: 'Lead with the elbows' }
+    expect(importState(exportState(s)).exerciseNotes).toEqual(s.exerciseNotes)
+    const raw = JSON.parse(exportState(defaultState()))
+    raw.exerciseNotes = { bench: 'x'.repeat(5000), not_an_exercise: 'hi', lateral: '   ' }
+    const back = importState(JSON.stringify(raw)).exerciseNotes
+    expect(Object.keys(back)).toEqual(['bench'])
+    expect(back.bench.length).toBe(2000)
+    delete raw.exerciseNotes
+    expect(importState(JSON.stringify(raw)).exerciseNotes).toEqual({})
+  })
 })

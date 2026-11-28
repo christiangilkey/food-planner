@@ -1113,3 +1113,20 @@ details.more.card-details > summary .icon-svg { color: var(--accent); }
 .posture-goal.on { border-color: var(--accent); background: var(--accent-soft); }
 .posture-goal-body { padding-left: 28px; }
 .posture-goal-body p { margin: 2px 0; }
+
+/* Notes on an exercise: saved as you type. */
+.exercise-notes { display: flex; flex-direction: column; gap: 6px; padding: 12px; margin-bottom: 6px; border-radius: 14px; background: var(--surface-2); }
+.exercise-notes h3 { margin: 0; }
+.exercise-notes textarea { box-sizing: border-box; width: 100%; min-height: 72px; padding: 9px 11px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font: inherit; font-size: 0.95rem; line-height: 1.4; resize: vertical; }
+.exercise-notes textarea::placeholder { color: var(--muted); opacity: 0.7; }
+.exercise-notes textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* A small drawing beside every angle the text mentions ("Bench at about 30°"). */
+.angle-mention { white-space: nowrap; }
+.angle-glyph { display: inline-block; vertical-align: -0.3em; margin-left: 0.25em; overflow: visible; }
+.angle-glyph line, .angle-glyph path { fill: none; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.angle-glyph .angle-base { stroke: var(--muted); stroke-width: 1.75; }
+.angle-glyph .angle-ray { stroke: var(--accent); stroke-width: 2; }
+.angle-glyph .angle-ray.faint { stroke-width: 1.25; opacity: 0.55; }
+.angle-glyph .angle-arc { stroke: var(--accent); stroke-width: 1.5; }
+.angle-glyph .angle-band { fill: var(--accent); fill-opacity: 0.2; stroke: none; }

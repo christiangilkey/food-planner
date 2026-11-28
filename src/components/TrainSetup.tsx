@@ -4,6 +4,7 @@ import { LIMITATIONS, type LimitationId } from '../data/limitations'
 import { activePlace, placesOf } from '../lib/training'
 import { hasCondition } from '../lib/conditions'
 import type { FitnessSettings, Profile, TrainingPlace } from '../types'
+import { AngleText } from './Angle'
 import { Icon } from './Icon'
 import { Sourced, Why } from './ui'
 
@@ -89,7 +90,7 @@ export function EquipmentEditor({ f, setFit }: { f: FitnessSettings; setFit: Set
               return (
                 <label key={e.id} className={`check-card ${on ? 'on' : ''}`}>
                   <input type="checkbox" checked={on} onChange={() => toggle(e.id)} />
-                  <span><strong>{e.label}</strong>{e.detail && <small className="muted"> {e.detail}</small>}</span>
+                  <span><strong>{e.label}</strong>{e.detail && <small className="muted"> <AngleText>{e.detail}</AngleText></small>}</span>
                 </label>
               )
             })}

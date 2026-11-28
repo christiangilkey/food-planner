@@ -14,6 +14,7 @@ import type { Drill } from '../data/training'
 import { DrillSheet, FormSheet, LiftingRules, RuleLine, SwapChooser } from './FormGuide'
 import { swapTag } from '../lib/compare'
 import { WorkoutTimer } from './WorkoutTimer'
+import { AngleText } from './Angle'
 import { EquipmentEditor, LimitsEditor, PlaceBar } from './TrainSetup'
 import { parseRest, restStart } from '../lib/timer'
 import { Icon, type IconName } from './Icon'
@@ -258,7 +259,7 @@ function LiftList({ s, live, careful, state, update }: ViewProps & { s: Session;
           </button>
         </span>
         {lift && <LastLine log={state.liftLog} x={x} date={date} unit={state.fitness.weightUnit ?? 'lb'} />}
-        {x.note && <span className="small lift-cue">{x.note}</span>}
+        {x.note && <span className="small lift-cue"><AngleText>{x.note}</AngleText></span>}
         {(x.added || x.swappedFrom) && (
           <span className="lift-row-foot">
             {x.added && <span className="tag small">Added by you</span>}
@@ -640,7 +641,7 @@ function DrillList({ drills }: { drills: Drill[] }) {
               </button>
               <span className="lift-dose">{d.dose}</span>
             </div>
-            <span className="small lift-cue">{d.cue}</span>
+            <span className="small lift-cue"><AngleText>{d.cue}</AngleText></span>
           </li>
         ))}
       </ol>

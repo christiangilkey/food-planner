@@ -18,6 +18,8 @@ import type {
 /** Generous on purpose: a year of heavy use is well under 1 MB. */
 export const MAX_BACKUP_CHARS = 10_000_000
 const MAX_ITEMS = 10_000
+/** Longest note kept for one exercise. */
+export const MAX_NOTE_CHARS = 2000
 
 /** Names that change how JavaScript objects behave if used as keys ("prototype pollution"). */
 const BAD_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
@@ -273,6 +275,12 @@ function dayEdits(v: Record<string, unknown>): Record<string, DayEdit> {
   return out
 }
 
+/** Notes kept only for exercises the app knows, each capped in length; blank notes are dropped. */
+function exerciseNotes(v: unknown): Record<string, string> {
+  const notes = record(v, (x) => (typeof x === 'string' && x.trim() ? x.slice(0, MAX_NOTE_CHARS) : undefined))
+  return Object.fromEntries(Object.entries(notes).filter(([id]) => EXERCISE_IDS.has(id)))
+}
+
 const place = (v: unknown): TrainingPlace | null =>
   isObj(v) && safeId(v.id) ? { id: v.id, name: str(v.name, 'Place', 40), equipment: enums(v.equipment, EQUIPMENT_IDS_ALL) } : null
 
@@ -305,5 +313,6 @@ export function sanitizeBackup(raw: unknown, base: AppState, device?: AppState):
     fitness: fitness(raw.fitness, base.fitness),
     bodyLog: each(raw.bodyLog, bodyCheck),
     liftLog: each(raw.liftLog, lift),
+    exerciseNotes: exerciseNotes(raw.exerciseNotes),
   }
 }

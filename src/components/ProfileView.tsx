@@ -305,7 +305,7 @@ function DataPage({ state, update }: Props) {
       </section>
       <section className="card">
         <h2>Start over</h2>
-        <p className="muted small">Erases everything this app stores on this device: your profile, health settings, pantry, prices, plan, logs, timer and AI key. It can’t be undone, so make a backup first if you might want it back.</p>
+        <p className="muted small">Erases everything this app stores on this device: your profile, health settings, pantry, prices, plan, logs, exercise notes, timer and AI key. It can’t be undone, so make a backup first if you might want it back.</p>
         <button
           className="ghost danger"
           onClick={() => {

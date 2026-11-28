@@ -56,6 +56,7 @@ export function defaultState(): AppState {
     fitness: { enabled: false, goal: 'hypertrophy', days: 3, sessionMin: 60, experience: 'new', access: 'gym', priorities: [], feedMealPlan: true },
     bodyLog: [],
     liftLog: [],
+    exerciseNotes: {},
   }
 }
 

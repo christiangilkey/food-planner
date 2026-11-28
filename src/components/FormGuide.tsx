@@ -2,7 +2,9 @@ import { DIAGRAMS, DRILL_DIAGRAMS } from '../data/diagrams'
 import { FORM, FORM_RULES, STRETCHES, type FormEvidence, type FormRule, type Stretch } from '../data/form'
 import { useState } from 'react'
 import { EXERCISE_BY_ID, HEAD_INFO, HEADS, isLift, kindOf, REGION_LABEL, type Drill, type Exercise } from '../data/training'
+import { AngleText } from './Angle'
 import { ExerciseDiagram } from './ExerciseDiagram'
+import { ExerciseNotes } from './ExerciseNotes'
 import { LiftLog } from './LiftLog'
 import { RestBar } from './WorkoutTimer'
 import { compareExercises, headline, swapTag, type SwapPoint } from '../lib/compare'
@@ -24,7 +26,7 @@ function Evidence({ evidence, sources, note, label }: { evidence: FormEvidence; 
 /** One rule from the research as a plain line with its "Why?". */
 export function RuleLine({ id }: { id: string }) {
   const r = rule(id)
-  return <>{r.text} <Evidence evidence={r.evidence} sources={r.sources} note={r.note} /></>
+  return <><AngleText>{r.text}</AngleText> <Evidence evidence={r.evidence} sources={r.sources} note={r.note} /></>
 }
 
 /**
@@ -46,36 +48,37 @@ export function FormSheet({ id, careful, onClose, log }: {
       <div className="form-guide">
         {log && <RestBar rest={log.dose && lift ? log.dose.rest : undefined} />}
         {log && <LiftLog exercise={ex} dose={log.dose} state={log.state} update={log.update} onLogged={onClose} />}
+        {log && <ExerciseNotes key={id} id={id} name={ex.name} state={log.state} update={log.update} />}
         {log?.dose && <SwapPanel x={log.dose} weekday={log.weekday} state={log.state} update={log.update} onDone={onClose} />}
         {log && <h3>How to do it</h3>}
         {DIAGRAMS[id] && <ExerciseDiagram d={DIAGRAMS[id]} name={ex.name} />}
-        <p className="muted small form-cue">{ex.cue}</p>
-        {!lift && ex.hold && <p className="small"><strong>How much:</strong> {ex.hold}{ex.regions?.length ? ` · for your ${ex.regions.map((r) => REGION_LABEL[r].toLowerCase()).join(', ')}` : ''}</p>}
+        <p className="muted small form-cue"><AngleText>{ex.cue}</AngleText></p>
+        {!lift && ex.hold && <p className="small"><strong>How much:</strong> <AngleText>{ex.hold}</AngleText>{ex.regions?.length ? ` · for your ${ex.regions.map((r) => REGION_LABEL[r].toLowerCase()).join(', ')}` : ''}</p>}
 
         <MusclesUsed e={ex} />
 
         <h3>Set up</h3>
-        <ol className="form-steps">{g.setup.map((s) => <li key={s}>{s}</li>)}</ol>
+        <ol className="form-steps">{g.setup.map((s) => <li key={s}><AngleText>{s}</AngleText></li>)}</ol>
 
         <h3>Do it</h3>
-        <ol className="form-steps">{g.execution.map((s) => <li key={s}>{s}</li>)}</ol>
+        <ol className="form-steps">{g.execution.map((s) => <li key={s}><AngleText>{s}</AngleText></li>)}</ol>
 
         <h3>Breathe</h3>
-        <p className="small">{g.breathing}</p>
+        <p className="small"><AngleText>{g.breathing}</AngleText></p>
         {careful && lift && (
           <p className="small warn-text"><RuleLine id="breath_avoid_hold" /></p>
         )}
 
         <h3>Avoid</h3>
-        <ul className="form-mistakes">{g.mistakes.map((m) => <li key={m}><Icon name="x" size={14} /> {m}</li>)}</ul>
+        <ul className="form-mistakes">{g.mistakes.map((m) => <li key={m}><Icon name="x" size={14} /> <AngleText>{m}</AngleText></li>)}</ul>
 
         {g.safety && (
-          <p className="small form-safety"><Icon name="shield" size={15} /> {g.safety.text} <Why sources={g.safety.sources} label="Source" /></p>
+          <p className="small form-safety"><Icon name="shield" size={15} /> <AngleText>{g.safety.text}</AngleText> <Why sources={g.safety.sources} label="Source" /></p>
         )}
 
         <div className="form-variants">
-          <div><span className="eyebrow">Easier</span><span className="small">{g.easier}</span></div>
-          <div><span className="eyebrow">Harder</span><span className="small">{g.harder}</span></div>
+          <div><span className="eyebrow">Easier</span><span className="small"><AngleText>{g.easier}</AngleText></span></div>
+          <div><span className="eyebrow">Harder</span><span className="small"><AngleText>{g.harder}</AngleText></span></div>
         </div>
 
         {g.stretches.length > 0 && (
@@ -119,14 +122,14 @@ function MusclesUsed({ e }: { e: Exercise }) {
               {list.map((m) => (
                 <li key={m}>
                   <span className="muscle-dot" aria-hidden />
-                  <span><strong>{HEAD_INFO[m].label}</strong> <span className="muted small">{HEAD_INFO[m].area}</span><br /><span className="small">{HEAD_INFO[m].note}</span></span>
+                  <span><strong>{HEAD_INFO[m].label}</strong> <span className="muted small">{HEAD_INFO[m].area}</span><br /><span className="small"><AngleText>{HEAD_INFO[m].note}</AngleText></span></span>
                 </li>
               ))}
             </ul>
           </div>
         )
       })}
-      {h.note && <p className="small muted">{h.note}</p>}
+      {h.note && <p className="small muted"><AngleText>{h.note}</AngleText></p>}
       {lift && <p className="muted small">From anatomy and muscle-activity studies; which head works hardest varies a little from person to person. <Why sources={['pm_26214739']} label="Note" convention="Muscle activity in a lift doesn’t always predict which muscle grows most." /></p>}
     </section>
   )
@@ -239,9 +242,9 @@ export function DrillSheet({ drill, onClose }: { drill: Drill; onClose: () => vo
       <div className="form-guide">
         {d && <ExerciseDiagram d={d} name={drill.name} />}
         <h3>How much</h3>
-        <p className="small">{drill.dose}</p>
+        <p className="small"><AngleText>{drill.dose}</AngleText></p>
         <h3>How</h3>
-        <p className="small">{drill.cue}</p>
+        <p className="small"><AngleText>{drill.cue}</AngleText></p>
         <p className="muted small">The drill list, holds and schedule are this app’s choice, built around the doses in the cited studies.</p>
       </div>
     </Sheet>
@@ -255,7 +258,7 @@ function StretchCard({ s }: { s: Stretch }) {
         <strong className="small">{s.name}</strong>
         <span className="lift-dose small">{s.hold} × {s.sets}</span>
       </div>
-      <span className="small">{s.howTo}</span>
+      <span className="small"><AngleText>{s.howTo}</AngleText></span>
       <span className="muted small">
         Stretches {s.muscles.join(', ')}. {s.when === 'after' ? 'After training or on rest days.' : s.when}{' '}
         <Evidence evidence={s.evidence} sources={s.sources} />
@@ -280,7 +283,7 @@ export function LiftingRules() {
           <h3>{grp.title}</h3>
           <ul className="explain small">
             {FORM_RULES.filter((r) => r.id.startsWith(grp.prefix)).map((r) => (
-              <li key={r.id}>{r.text} <Evidence evidence={r.evidence} sources={r.sources} note={r.note} /></li>
+              <li key={r.id}><AngleText>{r.text}</AngleText> <Evidence evidence={r.evidence} sources={r.sources} note={r.note} /></li>
             ))}
           </ul>
         </div>
