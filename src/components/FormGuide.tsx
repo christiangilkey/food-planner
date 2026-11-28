@@ -1,6 +1,6 @@
 import { DIAGRAMS, DRILL_DIAGRAMS } from '../data/diagrams'
 import { FORM, FORM_RULES, STRETCHES, type FormEvidence, type FormRule, type Stretch } from '../data/form'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { EXERCISE_BY_ID, HEAD_INFO, HEADS, isLift, kindOf, REGION_LABEL, type Drill, type Exercise } from '../data/training'
 import { AngleText } from './Angle'
 import { ExerciseDiagram } from './ExerciseDiagram'
@@ -8,7 +8,11 @@ import { ExerciseNotes } from './ExerciseNotes'
 import { LiftLog } from './LiftLog'
 import { RestBar } from './WorkoutTimer'
 import { compareExercises, headline, swapTag, type SwapPoint } from '../lib/compare'
-import { activePlace, alternativesFor, type PlannedExercise } from '../lib/training'
+import { activePlace, alternativesFor, buildProgram, type PlannedExercise } from '../lib/training'
+import { loadContext } from '../lib/muscleLoad'
+import { SwapImpact } from './MuscleMaps'
+import type { Program } from '../lib/training'
+import type { LoadContext } from '../lib/muscleLoad'
 import type { FitnessSettings } from '../types'
 import { Icon } from './Icon'
 import { Sheet, Why, type ViewProps } from './ui'
@@ -148,12 +152,13 @@ function PointLine({ p }: { p: SwapPoint }) {
 }
 
 /** What swapping changes, then the button to do it. */
-function SwapDetail({ from, to, onSwap }: { from: Exercise; to: Exercise; onSwap: () => void }) {
+function SwapDetail({ from, to, onSwap, impact }: { from: Exercise; to: Exercise; onSwap: () => void; impact?: { program: Program; ctx: LoadContext; weekday?: number } }) {
   const c = compareExercises(from, to)
   return (
     <div className="swap-detail">
       <p className="small">{c.summary} {c.claim && <Why claims={[c.claim]} />}</p>
       <ul className="swap-points">{c.points.map((p) => <PointLine key={p.text} p={p} />)}</ul>
+      {impact && isLift(from) && isLift(to) && <SwapImpact program={impact.program} ctx={impact.ctx} fromId={from.id} to={to} weekday={impact.weekday} />}
       <button className="primary small" onClick={onSwap}><Icon name="reset" size={14} /> Swap to {to.name}</button>
     </div>
   )
@@ -166,6 +171,8 @@ function SwapDetail({ from, to, onSwap }: { from: Exercise; to: Exercise; onSwap
 export function SwapChooser({ x, weekday, state, update, onDone }: ViewProps & { x: PlannedExercise; weekday?: number; onDone: () => void }) {
   const [open, setOpen] = useState<string | null>(null)
   const f = state.fitness
+  const program = useMemo(() => buildProgram(state.fitness, state.profile), [state.fitness, state.profile])
+  const ctx = useMemo(() => loadContext(state), [state])
   const original = x.swappedFrom ?? x.exercise.id
   const alts = alternativesFor(x.exercise, f, state.profile).filter((e) => e.id !== original)
   const setFit = (patch: Partial<FitnessSettings>) => update((s) => ({ ...s, fitness: { ...s.fitness, ...patch } }))
@@ -205,7 +212,7 @@ export function SwapChooser({ x, weekday, state, update, onDone }: ViewProps & {
                     <span className="muted small">{swapTag(e)}</span>
                     {open !== e.id && top.length > 0 && <span className="small swap-teaser">{top.map((p) => p.text.replace(/\.$/, '')).slice(0, 2).join(' · ')}</span>}
                   </button>
-                  {open === e.id && <SwapDetail from={x.exercise} to={e} onSwap={() => swapTo(e.id)} />}
+                  {open === e.id && <SwapDetail from={x.exercise} to={e} onSwap={() => swapTo(e.id)} impact={{ program, ctx, weekday }} />}
                 </li>
               )
             })}

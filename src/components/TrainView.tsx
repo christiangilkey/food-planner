@@ -15,6 +15,8 @@ import { DrillSheet, FormSheet, LiftingRules, RuleLine, SwapChooser } from './Fo
 import { swapTag } from '../lib/compare'
 import { WorkoutTimer } from './WorkoutTimer'
 import { AngleText } from './Angle'
+import { DayMap, WeekMap } from './MuscleMaps'
+import { analyzeWeek, flagsFor, loadContext, weekBalance, worst, type DayLoad } from '../lib/muscleLoad'
 import { EquipmentEditor, LimitsEditor, PlaceBar } from './TrainSetup'
 import { parseRest, restStart } from '../lib/timer'
 import { Icon, type IconName } from './Icon'
@@ -44,6 +46,8 @@ export function TrainView({ state, update, goTo }: ViewProps & { goTo: (t: Tab, 
   const setProfile = (patch: Partial<Profile>) => update((s) => ({ ...s, profile: { ...s.profile, ...patch } }))
 
   const program = useMemo(() => buildProgram(f, p), [f, p])
+  const loads = useMemo(() => analyzeWeek(program, loadContext({ fitness: f, liftLog: state.liftLog })), [program, f, state.liftLog])
+  const balance = useMemo(() => weekBalance(program, loads), [program, loads])
   const advice = useMemo(() => (f.enabled ? fuelAdvice(state) : []), [f.enabled, state])
   // Breath-holding spikes blood pressure: breathe through every rep with high blood pressure or in pregnancy.
   const careful = hasCondition(p, 'hypertension') || p.meds.pregnant
@@ -105,7 +109,7 @@ export function TrainView({ state, update, goTo }: ViewProps & { goTo: (t: Tab, 
       {next && (
         <>
           <h2 className="section-title">{next.weekday === today ? 'Today' : `Next · ${FULL_DAYS[next.weekday]}`}</h2>
-          <SessionCard key={nextIdx} s={next} live={next.weekday === today} careful={careful} state={state} update={update} />
+          <SessionCard key={nextIdx} s={next} load={loads.get(next.weekday)} live={next.weekday === today} careful={careful} state={state} update={update} />
         </>
       )}
 
@@ -115,12 +119,13 @@ export function TrainView({ state, update, goTo }: ViewProps & { goTo: (t: Tab, 
           <div key={i} className={`week-row ${i === nextIdx ? 'is-next' : ''}`}>
             <button className="week-row-head" aria-expanded={open === i} onClick={() => setOpen(open === i ? null : i)}>
               <span className="week-day">{DAYS[s.weekday]}</span>
-              <span className="week-name"><strong>{s.name}</strong><span className="muted small">{itemsOf(s).length} exercises · {s.minutes} min{s.weekday === today ? ` · ${doneCount(s, state.liftLog)} done` : ''}</span></span>
+              <span className="week-name"><strong>{s.name}<StrainDot day={loads.get(s.weekday)} /></strong><span className="muted small">{itemsOf(s).length} exercises · {s.minutes} min{s.weekday === today ? ` · ${doneCount(s, state.liftLog)} done` : ''}</span></span>
               <Icon name={open === i ? 'chevronDown' : 'chevronRight'} label={open === i ? `Hide ${DAYS[s.weekday]}` : `Show ${DAYS[s.weekday]}`} />
             </button>
-            {open === i && <LiftList s={s} live={s.weekday === today} careful={careful} state={state} update={update} />}
+            {open === i && <LiftList s={s} load={loads.get(s.weekday)} live={s.weekday === today} careful={careful} state={state} update={update} />}
           </div>
         ))}
+        <WeekMap week={balance} />
         <p className="muted small week-cardio"><Icon name="heartPulse" size={15} /> {program.cardio} <Cite ids={['who_activity', ...(program.cardio.includes('migraine') ? ['varkey' as const] : [])]} /></p>
         {program.warnings.map((w) => <p key={w} className="warn-text small">{w}</p>)}
         {program.notes.map((w) => <p key={w} className="muted small">{w}</p>)}
@@ -199,7 +204,15 @@ const doneCount = (s: Session, log: LiftEntry[]) => {
 }
 
 /** The next session: what it trains at a glance, the full list on tap. */
-function SessionCard({ s, live, careful, state, update }: ViewProps & { s: Session; live: boolean; careful: boolean }) {
+/** A dot beside a day in the week list when a muscle is worth watching (amber) or overworked (red). */
+function StrainDot({ day }: { day?: DayLoad }) {
+  const w = day ? worst(Object.values(day.muscles).flatMap((m) => m.flags)) : null
+  if (!w) return null
+  const text = w === 'over' ? 'A muscle is overworked this day' : 'A muscle is worth watching this day'
+  return <span className={`strain-dot level-${w}`} role="img" title={text} aria-label={text} />
+}
+
+function SessionCard({ s, load, live, careful, state, update }: ViewProps & { s: Session; load?: DayLoad; live: boolean; careful: boolean }) {
   const [open, setOpen] = useState(false)
   const items = itemsOf(s)
   const names = items.map((x) => x.exercise.name)
@@ -218,7 +231,7 @@ function SessionCard({ s, live, careful, state, update }: ViewProps & { s: Sessi
         </div>
       )}
       {!open && <p className="muted small">{names.slice(0, 4).join(' · ')}{names.length > 4 ? ` · and ${names.length - 4} more` : ''}</p>}
-      {open && <LiftList s={s} live={live} careful={careful} state={state} update={update} />}
+      {open && <LiftList s={s} load={load} live={live} careful={careful} state={state} update={update} />}
       <button className="primary next-open" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide the exercises' : `See the ${items.length} exercises`}</button>
     </section>
   )
@@ -230,7 +243,7 @@ const BLOCK_ICON: Record<Block['kind'], IconName> = { stretch: 'stretch', yoga: 
  * A day's exercises. Tap one to log it and see how to do it; Swap shows the alternatives and what
  * each changes. Logged exercises show as done (on today's session only).
  */
-function LiftList({ s, live, careful, state, update }: ViewProps & { s: Session; live: boolean; careful: boolean }) {
+function LiftList({ s, load, live, careful, state, update }: ViewProps & { s: Session; load?: DayLoad; live: boolean; careful: boolean }) {
   const [guide, setGuide] = useState<PlannedExercise | null>(null)
   const [swap, setSwap] = useState<PlannedExercise | null>(null)
   const [adding, setAdding] = useState(false)
@@ -238,9 +251,11 @@ function LiftList({ s, live, careful, state, update }: ViewProps & { s: Session;
   const row = (x: PlannedExercise) => {
     const done = live && loggedOn(state.liftLog, x.exercise.id, date)
     const lift = isLift(x.exercise)
+    const strain = flagsFor(load, x)
+    const level = worst(strain)
     return (
       // The whole row opens the guide; the name button carries keyboard focus and the label.
-      <li key={x.exercise.id} className={`lift-tap ${done ? 'done' : ''}`} onClick={() => setGuide(x)}>
+      <li key={x.exercise.id} className={`lift-tap ${done ? 'done' : ''} ${level ? `strain-${level}` : ''}`} onClick={() => setGuide(x)}>
         <div className="row-between">
           <button type="button" className="lift-name" aria-label={`${done ? 'Done: ' : ''}How to do ${x.exercise.name}`}>
             {done && <span className="done-mark" aria-hidden><Icon name="check" size={14} /></span>}
@@ -259,6 +274,9 @@ function LiftList({ s, live, careful, state, update }: ViewProps & { s: Session;
           </button>
         </span>
         {lift && <LastLine log={state.liftLog} x={x} date={date} unit={state.fitness.weightUnit ?? 'lb'} />}
+        {level && (
+          <span className="small strain-line"><Icon name="alert" size={14} /> {strain[0].text}{strain.length > 1 ? ` (+${strain.length - 1} more, see the body map)` : ''}</span>
+        )}
         {x.note && <span className="small lift-cue"><AngleText>{x.note}</AngleText></span>}
         {(x.added || x.swappedFrom) && (
           <span className="lift-row-foot">
@@ -271,6 +289,7 @@ function LiftList({ s, live, careful, state, update }: ViewProps & { s: Session;
   }
   return (
     <>
+      {load && <DayMap day={load} />}
       {s.exercises.length > 0 && <ol className="lift-list">{s.exercises.map(row)}</ol>}
       {s.blocks.map((b, i) => (
         <div key={`${b.kind}-${i}`} className="lift-block">
