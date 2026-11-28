@@ -1,11 +1,13 @@
 # Publishes the web app to GitHub Pages (the gh-pages branch), the same as `npm run deploy`:
 # tests, a fresh build, then dist/ force-pushed to gh-pages.
-# Runs when you start it by hand (Actions tab → Deploy web app → Run workflow) or push a tag named deploy-*.
+# Runs when you start it by hand (Actions tab → Deploy web app → Run workflow), push a tag named deploy-*,
+# or push to main with [deploy] in the latest commit message. Other pushes don't deploy.
 name: Deploy web app
 
 on:
   workflow_dispatch:
   push:
+    branches: [main]
     tags: ['deploy-*']
 
 permissions:
@@ -17,6 +19,7 @@ concurrency:
 
 jobs:
   deploy:
+    if: github.event_name != 'push' || startsWith(github.ref, 'refs/tags/') || contains(github.event.head_commit.message, '[deploy]')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
