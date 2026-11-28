@@ -38,11 +38,20 @@ export function Score({ label, value, title }: { label: string; value: number; t
 // Open sheets, newest last: Escape closes only the top one when a sheet opens over another.
 const openSheets: symbol[] = []
 
+/** While any sheet is open the page behind it stays put; only the sheet scrolls. */
+function lockPageScroll() {
+  document.documentElement.classList.toggle('sheet-open', openSheets.length > 0)
+}
+
 export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const [id] = useState(() => Symbol(title))
   useEffect(() => {
     openSheets.push(id)
-    return () => { openSheets.splice(openSheets.indexOf(id), 1) }
+    lockPageScroll()
+    return () => {
+      openSheets.splice(openSheets.indexOf(id), 1)
+      lockPageScroll()
+    }
   }, [id])
   useBackHandler(true, onClose)
   useEffect(() => {
