@@ -89,7 +89,7 @@ const UNITS: readonly WeightUnit[] = ['lb', 'kg']
 const T_GOALS: readonly TrainingGoal[] = ['hypertrophy', 'strength', 'recomp', 'health']
 const EXPERIENCE: readonly Experience[] = ['new', 'some', 'advanced']
 const ACCESS: readonly Access[] = ['gym', 'home', 'bodyweight']
-const ADD_ONS: readonly TrainingAddOn[] = ['tendon', 'posture', 'fascia']
+const ADD_ONS: readonly TrainingAddOn[] = ['tendon', 'posture', 'fascia', 'bone']
 const LIMITATION_IDS: readonly LimitationId[] = LIMITATIONS.map((l) => l.id)
 const EQUIPMENT_IDS_ALL: readonly EquipmentId[] = EQUIPMENT.map((e) => e.id)
 const EXERCISE_IDS = new Set(EXERCISES.map((e) => e.id))

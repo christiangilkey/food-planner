@@ -298,6 +298,50 @@ describe('osteoporosis as a health condition', () => {
     expect(all.some((e) => e.id === 'superman')).toBe(true)
     expect(prog.conditionNotes.some((c) => c.sources.includes('tftf_2014'))).toBe(true)
   })
+
+  const boneItems = (prog: ReturnType<typeof buildProgram>) => prog.sessions.map((s) => s.blocks.filter((b) => b.kind === 'bone').flatMap((b) => b.items.map((x) => x.exercise)))
+
+  it('adds bone loading on four days, a balance drill, and heavier sets of 5 on a main leg lift', () => {
+    const prog = buildProgram(fit({ access: 'gym', days: 3, experience: 'some' }), person(['osteoporosis'], { sex: 'female', age: 62 }))
+    const days = boneItems(prog).filter((d) => d.length)
+    expect(days.length).toBe(3) // three training days in the week, each gets it
+    expect(days.flat().some((e) => e.id === 'heel_drop')).toBe(true)
+    expect(days.flat().some((e) => e.id === 'low_hop')).toBe(true)
+    expect(days.flat().some((e) => e.kind === 'balance')).toBe(true)
+    expect(prog.sessions.flatMap((s) => s.exercises).some((x) => /5 sets of 5/.test(x.note ?? ''))).toBe(true)
+  })
+
+  it('keeps jumps out after a spine fracture, for beginners, and with balance problems', () => {
+    const jumps = (f: Partial<FitnessSettings>, p = person(['osteoporosis'])) => boneItems(buildProgram(fit({ access: 'gym', experience: 'some', ...f }), p)).flat().filter((e) => e.stress?.includes('impact'))
+    expect(jumps({ limitations: ['spine_fracture'] })).toEqual([])
+    expect(jumps({ experience: 'new' })).toEqual([])
+    expect(jumps({ limitations: ['balance'] }).some((e) => e.id === 'jump_landing')).toBe(false)
+    expect(jumps({}).length).toBeGreaterThan(0)
+    // A spine fracture also drops heavy spine loading; heel drops stay.
+    const prog = buildProgram(fit({ access: 'gym', limitations: ['spine_fracture'] }), person())
+    expect(prog.sessions.flatMap((s) => s.exercises).some((x) => x.exercise.stress?.includes('spine_load'))).toBe(false)
+    expect(boneItems(prog).flat().some((e) => e.id === 'heel_drop')).toBe(true)
+  })
+
+  it('bone strength can be switched on without a condition, and is off by default', () => {
+    expect(boneItems(buildProgram(fit({ access: 'gym' }), person())).flat()).toEqual([])
+    expect(boneItems(buildProgram(fit({ access: 'gym', addOns: ['bone'] }), person())).flat().length).toBeGreaterThan(0)
+  })
+})
+
+describe('exercises adjusted for you', () => {
+  it('says how a lift changes for each limitation and condition that affects it', async () => {
+    const { adaptationsFor } = await import('./training')
+    const { EXERCISE_BY_ID } = await import('../data/training')
+    const f = fit({ access: 'gym' })
+    expect(adaptationsFor(EXERCISE_BY_ID.goblet, f, person())).toEqual([])
+    expect(adaptationsFor(EXERCISE_BY_ID.goblet, { ...f, limitations: ['knee'] }, person()).join(' ')).toMatch(/deep as feels OK/)
+    expect(adaptationsFor(EXERCISE_BY_ID.db_rdl, f, person(['osteoporosis'])).join(' ')).toMatch(/straight back/)
+    expect(adaptationsFor(EXERCISE_BY_ID.db_bench, { ...f, limitations: ['shoulder'] }, person()).join(' ')).toMatch(/elbows/)
+    expect(adaptationsFor(EXERCISE_BY_ID.db_curl, f, person(['hypertension'])).join(' ')).toMatch(/breathe out/i)
+    // Stretches aren't lifts: nothing to adjust for breathing.
+    expect(adaptationsFor(EXERCISE_BY_ID.heel_drop, f, person(['hypertension']))).toEqual([])
+  })
 })
 
 describe('custom weeks, stretch, yoga and balance', () => {

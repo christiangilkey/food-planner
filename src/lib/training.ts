@@ -127,7 +127,7 @@ export interface PlannedExercise {
 
 /** A stretch, yoga or balance part of a day, or a short cool-down after lifting. */
 export interface Block {
-  kind: ExtraDay | 'cooldown'
+  kind: ExtraDay | 'cooldown' | 'bone'
   title: string
   minutes: number
   items: PlannedExercise[]
@@ -168,7 +168,7 @@ export interface Program {
 const SET_MIN = { compound: 3, isolation: 2 } // minutes per working set including rest (app convention)
 const WARMUP_MIN = 8
 /** Minutes per stretch, pose or balance drill, both sides (app convention). */
-const ITEM_MIN: Record<ExerciseKind, number> = { strength: 3, mobility: 3, yoga: 2, balance: 3 }
+const ITEM_MIN: Record<ExerciseKind, number> = { strength: 3, mobility: 3, yoga: 2, balance: 3, bone: 3 }
 export const DEFAULT_EXTRA_MIN = 15
 
 const isPregnant = (p: Profile) => p.meds.pregnant
@@ -267,7 +267,7 @@ export function alternativesFor(e: Exercise, f: FitnessSettings, p: Profile): Ex
 /** Everything you could add to a day, by kind, leaving out what's already on it. */
 export function addableFor(s: Session, f: FitnessSettings, p: Profile): Record<ExerciseKind, Exercise[]> {
   const on = new Set([...s.exercises, ...s.blocks.flatMap((b) => b.items)].map((x) => x.exercise.id))
-  const out: Record<ExerciseKind, Exercise[]> = { strength: [], mobility: [], yoga: [], balance: [] }
+  const out: Record<ExerciseKind, Exercise[]> = { strength: [], mobility: [], yoga: [], balance: [], bone: [] }
   for (const e of usableExercises(f, p)) if (!on.has(e.id)) out[kindOf(e)].push(e)
   out.strength.sort((a, b) => MUSCLES.findIndex((m) => m.id === a.primary[0]) - MUSCLES.findIndex((m) => m.id === b.primary[0]) || a.name.localeCompare(b.name))
   return out
@@ -288,6 +288,23 @@ const MUSCLE_REGIONS: Record<Muscle, Region[]> = {
   chest: ['chest'], back: ['lats', 'upper_back'], shoulders: ['shoulders'], biceps: ['chest'], triceps: ['lats'],
   quads: ['quads', 'hip_flexors'], hamstrings: ['hamstrings'], glutes: ['glutes'], calves: ['calves'], abs: ['lower_back'],
 }
+/** Osteoporosis or a spine fracture, from the Train tab or the health profile. */
+const boneCondition = (f: FitnessSettings, p: Profile) => limitationsOf(f, p).some((l) => l.id === 'osteoporosis' || l.id === 'spine_fracture')
+/** Bone-loading work is planned: chosen as an extra, or automatic with a bone condition. */
+export const boneOn = (f: FitnessSettings, p: Profile) => !!f.addOns?.includes('bone') || boneCondition(f, p)
+
+/**
+ * How this exercise is done differently for you: one line per limitation that changes it, plus
+ * breathing for high blood pressure and warning signs in pregnancy.
+ */
+export function adaptationsFor(e: Exercise, f: FitnessSettings, p: Profile): string[] {
+  const out = limitationsOf(f, p).flatMap((l) => (l.cues ?? []).filter((c) => c.when(e)).map((c) => c.text))
+  const lift = isLift(e)
+  if (lift && hasCondition(p, 'hypertension') && !out.some((t) => /hold your breath/.test(t))) out.push('For your blood pressure: breathe out on the effort, never hold your breath, and keep a couple of reps in reserve.')
+  if (p.meds.pregnant && (lift || kindOf(e) === 'bone')) out.push('In pregnancy: stop and get advice if you feel dizzy, short of breath before starting, chest pain, or any bleeding or fluid loss.')
+  return unique(out)
+}
+
 /** Regions a general stretch session covers when you haven't picked any. */
 const DEFAULT_REGIONS: Region[] = ['hip_flexors', 'hamstrings', 'chest', 'upper_back', 'glutes', 'calves', 'lats', 'quads', 'adductors', 'lower_back']
 
@@ -493,6 +510,31 @@ export function buildProgram(f: FitnessSettings, p: Profile): Program {
     }
   }
 
+  // Bone strength (the extra, or automatic with osteoporosis or a spine fracture): about 50 impacts on
+  // four days, gentlest first, plus a balance drill when the week has no balance day; and, with
+  // osteoporosis, a nudge toward heavier sets of 5 on the main leg and hip lifts (LIFTMOR).
+  if (boneOn(f, p)) {
+    const drills = usableAll.filter((e) => kindOf(e) === 'bone')
+    const gentle = f.experience === 'new' || limits.some((l) => l.id === 'spine_fracture')
+    const impacts = gentle ? drills.filter((e) => !e.stress?.includes('impact')) : drills
+    const balanceDay = week.some((d) => d.includes('balance'))
+    const steady = usableAll.filter((e) => kindOf(e) === 'balance')
+    const days = [...liftSessions, ...sessions.filter((s) => !liftSessions.includes(s))].slice(0, 4)
+    days.forEach((s, i) => {
+      // Two impact drills per day, the harder ones (hops, then jumps) once you're past the start.
+      const pick = impacts.length <= 2 ? impacts : [impacts[0], impacts[Math.min(impacts.length - 1, 1 + (i % (impacts.length - 1)))]]
+      const items = unique(pick).filter((e) => ![...s.exercises, ...s.blocks.flatMap((b) => b.items)].some((x) => x.exercise.id === e.id)).map((e) => holdLine(e))
+      if (!balanceDay && boneCondition(f, p) && steady.length && i < 2) items.push(holdLine(steady[Math.min(i, steady.length - 1)], { note: 'For your bones: falls cause most fractures, and balance practice cuts falls.' }))
+      if (items.length) s.blocks.push({ kind: 'bone', title: 'Bone loading', minutes: blockMinutes(items), items })
+    })
+    if (limits.some((l) => l.id === 'osteoporosis') && !limits.some((l) => l.id === 'spine_fracture')) {
+      for (const s of firstTwo) {
+        const main = s.exercises.find((x) => x.exercise.compound && ['quads', 'hamstrings', 'glutes'].includes(x.exercise.primary[0]) && !x.note)
+        if (main) main.note = 'For your bones: once your form is solid (ideally checked by a coach), build up over about 8 weeks to 5 sets of 5 at a heavy weight. That’s what raised bone density in the LIFTMOR trial.'
+      }
+    }
+  }
+
   // Your own changes to single days: taken out, then added.
   for (const s of sessions) {
     const edit = f.dayEdits?.[String(s.weekday)]
@@ -509,7 +551,7 @@ export function buildProgram(f: FitnessSettings, p: Profile): Program {
       if (isLift(e)) {
         s.exercises.push({ exercise: e, sets: e.compound ? 3 : 2, for: e.primary[0], added: true, ...prescription(e, f, e.compound ? minRir : 0, false) })
       } else {
-        const kind: Block['kind'] = kindOf(e) === 'yoga' ? 'yoga' : kindOf(e) === 'balance' ? 'balance' : 'stretch'
+        const kind: Block['kind'] = kindOf(e) === 'yoga' ? 'yoga' : kindOf(e) === 'balance' ? 'balance' : kindOf(e) === 'bone' ? 'bone' : 'stretch'
         const block = s.blocks.find((b) => b.kind === kind) ?? s.blocks.find((b) => b.kind === 'cooldown')
           ?? (s.blocks[s.blocks.push({ kind, title: 'Added by you', minutes: 0, items: [] }) - 1])
         block.items.push(holdLine(e, { added: true }))

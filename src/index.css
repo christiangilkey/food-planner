@@ -1254,6 +1254,22 @@ details.more.card-details > summary .icon-svg { color: var(--ink-2); }
 .strain-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-left: 6px; vertical-align: 2px; background: var(--watch); }
 .strain-dot.level-over { background: var(--needs-you); }
 
+/* Day picker under the Train heading: seven days, tap one to choose what it holds. */
+.day-picker { display: flex; flex-direction: column; gap: 10px; }
+.day-strip { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.day-cell { display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 52px; padding: var(--s-8) 2px 6px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--ink-2); font: inherit; cursor: pointer; }
+.day-cell-name { font-size: var(--t-12); font-weight: 600; color: var(--ink-2); }
+.day-cell-kind { font-size: var(--t-12); font-weight: 400; line-height: 1.2; text-align: center; overflow-wrap: anywhere; }
+.day-cell.lift { color: var(--ink); }
+.day-cell.lift .day-cell-kind { color: var(--ink); font-weight: 700; }
+.day-cell.extra .day-cell-kind { color: var(--ink); font-weight: 600; }
+.day-cell.rest .day-cell-kind { font-weight: 400; color: var(--ink-2); }
+.day-cell.today .day-cell-name { color: var(--ink); font-weight: 700; }
+.day-cell.on { border-bottom-color: var(--action); background: var(--action-tint); }
+.day-picker-edit { display: flex; flex-direction: column; gap: 6px; }
+.map-details-toggle { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; }
+.adjusted { display: flex; flex-direction: column; gap: 4px; }
+.adjusted ul { margin: 0; padding-left: 18px; }
 
 /* Train: the next session is the main thing, so the rest timer sits right after it. */
 .stack:has(> .next-session) > .workout-timer { order: 1; }

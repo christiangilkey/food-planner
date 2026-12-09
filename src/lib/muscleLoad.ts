@@ -263,7 +263,7 @@ function loggedLoad(entries: LiftEntry[], program: Program): Partial<Record<Musc
   return out
 }
 
-const useTone = (sets: number): UseTone => (sets <= 0 ? 'none' : sets < 3 ? 'light' : sets < 6 ? 'mid' : 'high')
+const toneOfSets = (sets: number): UseTone => (sets <= 0 ? 'none' : sets < 3 ? 'light' : sets < 6 ? 'mid' : 'high')
 
 /** The worse of the flags' levels. */
 export const worst = (flags: StrainFlag[]): Strain | null =>
@@ -333,7 +333,7 @@ export function analyzeWeek(program: Program, ctx: LoadContext): Map<number, Day
           text: `${LABEL[m]}: your best ${d.exercise.name.toLowerCase()} set fell ${Math.round(d.drop * 100)}%${d.twice ? ', the second drop in a row' : ' last time'}` })
       }
       md.flags = flags
-      md.tone = worst(flags) ?? useTone(md.sets)
+      md.tone = worst(flags) ?? toneOfSets(md.sets)
     }
     out.set(wd, { weekday: wd, muscles, usesLog })
   }

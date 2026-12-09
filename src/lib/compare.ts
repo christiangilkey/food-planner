@@ -45,7 +45,7 @@ const STRESS_TEXT: Record<Stress, string> = {
   overhead: 'arms overhead under load', shoulder_deep: 'a deep stretch across the front of the shoulder', hanging: 'hanging from a bar',
   wrist_load: 'weight on bent-back wrists', spine_flexion: 'curling the spine', spine_twist: 'twisting the spine', spine_load: 'heavy load through the spine',
   deep_knee: 'deep knee bending', kneeling: 'kneeling', deep_hip: 'a deep hip bend', balance: 'balancing without support', head_down: 'the head below the heart',
-  floor: 'getting down to the floor', prone: 'lying face down',
+  floor: 'getting down to the floor', prone: 'lying face down', impact: 'jumping and landing',
 }
 
 const list = (xs: string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`)
@@ -146,7 +146,7 @@ export function compareExercises(from: Exercise, to: Exercise): SwapComparison {
 }
 
 const STYLE_LABEL: Record<Style, string> = { machine: 'Machine', cable: 'Cable', free: 'Free weights', suspension: 'Suspension straps', band: 'Band', bodyweight: 'Body weight' }
-const KIND_LABEL = { mobility: 'Stretch', yoga: 'Yoga pose', balance: 'Balance drill', strength: '' } as const
+const KIND_LABEL = { mobility: 'Stretch', yoga: 'Yoga pose', balance: 'Balance drill', bone: 'Bone loading', strength: '' } as const
 /** "Compound · Free weights" or "Yoga pose · 5 breaths each side". */
 export const swapTag = (e: Exercise) => (isLift(e) ? `${e.compound ? 'Compound' : 'Isolation'} · ${STYLE_LABEL[styleOf(e)]}` : `${KIND_LABEL[kindOf(e)]}${e.hold ? ` · ${e.hold}` : ''}`)
 

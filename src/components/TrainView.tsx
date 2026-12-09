@@ -1,12 +1,12 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import type { Tab } from '../App'
 import {
-  CHECKINS, EXERCISE_BY_ID, EXPERIENCE, EXTRA_DAYS, FASCIA, HORMONE_CUES, isLift, LAYOUTS, LIFT_DAYS, MOBILITY_MYTHS, MUSCLE_LABEL, MUSCLES, NOT_FOR_YOU, PRINCIPLES, REGION_LABEL, REGIONS, TENDON, TRAINING_GOALS, VTAPER,
+  CHECKINS, DAY_PART_LABEL, EXERCISE_BY_ID, EXPERIENCE, EXTRA_DAYS, FASCIA, HORMONE_CUES, isLift, isLiftDay, LAYOUTS, LIFT_DAYS, MOBILITY_MYTHS, MUSCLE_LABEL, MUSCLES, NOT_FOR_YOU, PRINCIPLES, REGION_LABEL, REGIONS, TENDON, TRAINING_GOALS, VTAPER,
   type DayPart, type Exercise, type ExerciseKind, type ExtraDay, type Muscle, type Region,
 } from '../data/training'
 import { DAY_TYPE_CLAIMS, POSTURE_GOALS, type PostureGoalId } from '../data/mobility'
 import { hasCondition } from '../lib/conditions'
-import { activePlace, addableFor, bodyTrend, buildProgram, DEFAULT_EXTRA_MIN, liftDayCount, placesOf, fuelAdvice, muscleList, weekLayout, type Block, type FuelAdvice, type PlannedExercise, type Program, type Session } from '../lib/training'
+import { activePlace, adaptationsFor, addableFor, boneOn, bodyTrend, buildProgram, DEFAULT_EXTRA_MIN, liftDayCount, placesOf, fuelAdvice, muscleList, weekLayout, type Block, type FuelAdvice, type PlannedExercise, type Program, type Session } from '../lib/training'
 import { hasValue, inUnit, lastBefore, loggedOn, logKind, setText, today } from '../lib/lifts'
 import { DAYS } from '../lib/plan-utils'
 import type { BodyCheckIn, FitnessSettings, LiftEntry, Profile, TrainingAddOn, WeightUnit } from '../types'
@@ -38,6 +38,7 @@ export function TrainView({ state, update, goTo }: ViewProps & { goTo: (t: Tab, 
   const [panel, setPanel] = useState<Panel | null>(null)
   const [today] = useState(() => (new Date().getDay() + 6) % 7)
   const [open, setOpen] = useState<number | null>(null)
+  const [todayOpen, setTodayOpen] = useState(false)
   const setFit = (patch: Partial<FitnessSettings>) =>
     update((s) => {
       const fitness = { ...s.fitness, ...patch }
@@ -76,7 +77,7 @@ export function TrainView({ state, update, goTo }: ViewProps & { goTo: (t: Tab, 
   const goal = TRAINING_GOALS.find((g) => g.id === f.goal)!
   const mealTodos = advice.filter((a) => a.apply || (a.meals && a.meals.length) || a.goTo).length
   const latest = [...state.bodyLog].reverse()[0]
-  const addOnCount = (f.addOns ?? []).filter((a) => a !== 'posture').length
+  const addOnCount = (f.addOns ?? []).filter((a) => a !== 'posture' && a !== 'bone').length + (boneOn(f, p) ? 1 : 0)
   const stretchCount = (f.stretchRegions?.length ?? 0) + (f.postureGoals?.length ?? 0)
 
   const tiles: { id: Panel; icon: IconName; title: string; detail: string }[] = [
@@ -86,7 +87,7 @@ export function TrainView({ state, update, goTo }: ViewProps & { goTo: (t: Tab, 
     { id: 'stretch', icon: 'stretch', title: 'Stretch & posture', detail: stretchCount ? `${stretchCount} chosen` : 'Regions, posture goals' },
     { id: 'meals', icon: 'meal', title: 'Meals for training', detail: mealTodos ? `${mealTodos} suggestion${mealTodos > 1 ? 's' : ''}` : 'All set' },
     { id: 'checkins', icon: 'scale', title: 'Check-ins', detail: latest ? `Last: ${new Date(`${latest.date}T12:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}` : 'Weight, waist, grip' },
-    { id: 'extras', icon: 'sparkles', title: 'Extras', detail: addOnCount ? `${addOnCount} on` : 'Fascia, injury-proofing' },
+    { id: 'extras', icon: 'sparkles', title: 'Extras', detail: addOnCount ? `${addOnCount} on` : 'Bone strength, fascia, injury-proofing' },
     ...(program.conditionNotes.length ? [{ id: 'health' as Panel, icon: 'heartPulse' as IconName, title: 'With your health', detail: `${program.conditionNotes.length} note${program.conditionNotes.length > 1 ? 's' : ''}` }] : []),
     { id: 'learn', icon: 'lightbulb', title: 'How it works', detail: 'Sets, effort, myths' },
   ]
@@ -102,6 +103,8 @@ export function TrainView({ state, update, goTo }: ViewProps & { goTo: (t: Tab, 
         </p>
       </section>
 
+      <DayPicker f={f} setFit={setFit} today={today} />
+
       <PlaceBar f={f} setFit={setFit} onEquipment={() => setPanel('equipment')} onLimits={() => setPanel('limits')} />
 
       <WorkoutTimer />
@@ -109,7 +112,7 @@ export function TrainView({ state, update, goTo }: ViewProps & { goTo: (t: Tab, 
       {next && (
         <>
           <h2 className="section-title">{next.weekday === today ? 'Today' : `Next · ${FULL_DAYS[next.weekday]}`}</h2>
-          <SessionCard key={nextIdx} s={next} load={loads.get(next.weekday)} live={next.weekday === today} careful={careful} state={state} update={update} />
+          <SessionCard key={nextIdx} open={todayOpen} onToggle={() => setTodayOpen(!todayOpen)} s={next} load={loads.get(next.weekday)} live={next.weekday === today} careful={careful} state={state} update={update} />
         </>
       )}
 
@@ -125,9 +128,9 @@ export function TrainView({ state, update, goTo }: ViewProps & { goTo: (t: Tab, 
             {open === i && <LiftList s={s} load={loads.get(s.weekday)} live={s.weekday === today} careful={careful} state={state} update={update} />}
           </div>
         ))}
-        <WeekMap week={balance} />
+        {/* One body map at a time: the week's shows only while no day is open. */}
+        {open === null && !todayOpen && <WeekMap week={balance} notes={program.warnings} />}
         <p className="muted small week-cardio"><Icon name="heartPulse" size={15} /> {program.cardio} <Cite ids={['who_activity', ...(program.cardio.includes('migraine') ? ['varkey' as const] : [])]} /></p>
-        {program.warnings.map((w) => <p key={w} className="warn-text small">{w}</p>)}
         {program.notes.map((w) => <p key={w} className="muted small">{w}</p>)}
       </section>
 
@@ -175,7 +178,7 @@ export function TrainView({ state, update, goTo }: ViewProps & { goTo: (t: Tab, 
       )}
       {panel === 'extras' && (
         <Sheet title="Extras" onClose={close}>
-          <Extras f={f} setFit={setFit} onPosture={() => setPanel('stretch')} />
+          <Extras f={f} p={p} setFit={setFit} onPosture={() => setPanel('stretch')} />
         </Sheet>
       )}
       {panel === 'health' && (
@@ -212,8 +215,7 @@ function StrainDot({ day }: { day?: DayLoad }) {
   return <span className={`strain-dot level-${w}`} role="img" title={text} aria-label={text} />
 }
 
-function SessionCard({ s, load, live, careful, state, update }: ViewProps & { s: Session; load?: DayLoad; live: boolean; careful: boolean }) {
-  const [open, setOpen] = useState(false)
+function SessionCard({ s, load, live, careful, state, update, open, onToggle }: ViewProps & { s: Session; load?: DayLoad; live: boolean; careful: boolean; open: boolean; onToggle: () => void }) {
   const items = itemsOf(s)
   const names = items.map((x) => x.exercise.name)
   const date = today()
@@ -232,12 +234,12 @@ function SessionCard({ s, load, live, careful, state, update }: ViewProps & { s:
       )}
       {!open && <p className="muted small">{names.slice(0, 4).join(' · ')}{names.length > 4 ? ` · and ${names.length - 4} more` : ''}</p>}
       {open && <LiftList s={s} load={load} live={live} careful={careful} state={state} update={update} />}
-      <button className="primary next-open" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide the exercises' : `See the ${items.length} exercises`}</button>
+      <button className="primary next-open" aria-expanded={open} onClick={onToggle}>{open ? 'Hide the exercises' : `See the ${items.length} exercises`}</button>
     </section>
   )
 }
 
-const BLOCK_ICON: Record<Block['kind'], IconName> = { stretch: 'stretch', yoga: 'flower', balance: 'footprints', cooldown: 'stretch' }
+const BLOCK_ICON: Record<Block['kind'], IconName> = { stretch: 'stretch', yoga: 'flower', balance: 'footprints', cooldown: 'stretch', bone: 'bone' }
 
 /**
  * A day's exercises. Tap one to log it and see how to do it; Swap shows the alternatives and what
@@ -252,6 +254,7 @@ function LiftList({ s, load, live, careful, state, update }: ViewProps & { s: Se
     const done = live && loggedOn(state.liftLog, x.exercise.id, date)
     const lift = isLift(x.exercise)
     const strain = flagsFor(load, x)
+    const adapted = adaptationsFor(x.exercise, state.fitness, state.profile).length > 0
     const level = worst(strain)
     return (
       // The whole row opens the guide; the name button carries keyboard focus and the label.
@@ -278,8 +281,9 @@ function LiftList({ s, load, live, careful, state, update }: ViewProps & { s: Se
           <span className="small strain-line"><Icon name="alert" size={14} /> {strain[0].text}{strain.length > 1 ? ` (+${strain.length - 1} more, see the body map)` : ''}</span>
         )}
         {x.note && <span className="small lift-cue"><AngleText>{x.note}</AngleText></span>}
-        {(x.added || x.swappedFrom) && (
+        {(x.added || x.swappedFrom || adapted) && (
           <span className="lift-row-foot">
+            {adapted && <span className="tag small"><Icon name="shield" size={12} /> Adjusted for you</span>}
             {x.added && <span className="tag small">Added by you</span>}
             {x.swappedFrom && <span className="muted small">Instead of {EXERCISE_NAME(x.swappedFrom)}</span>}
           </span>
@@ -315,7 +319,7 @@ function LiftList({ s, load, live, careful, state, update }: ViewProps & { s: Se
 const EXERCISE_NAME = (id: string) => EXERCISE_BY_ID[id]?.name ?? id
 
 const ADD_TABS: { id: ExerciseKind; label: string }[] = [
-  { id: 'strength', label: 'Lifts' }, { id: 'mobility', label: 'Stretches' }, { id: 'yoga', label: 'Yoga' }, { id: 'balance', label: 'Balance' },
+  { id: 'strength', label: 'Lifts' }, { id: 'mobility', label: 'Stretches' }, { id: 'yoga', label: 'Yoga' }, { id: 'balance', label: 'Balance' }, { id: 'bone', label: 'Bone' },
 ]
 
 /** Add any exercise that fits your equipment and body to one day. */
@@ -412,20 +416,73 @@ function WeekSetup({ f, setFit }: { f: FitnessSettings; setFit: (patch: Partial<
   )
 }
 
+/** The week with one part of one day switched on or off. Full body replaces other lifting types (and they replace it). */
+function toggleDayPart(week: DayPart[][], d: number, part: DayPart): DayPart[][] {
+  const day = week[d]
+  let next: DayPart[]
+  if (day.includes(part)) next = day.filter((x) => x !== part)
+  else if (part === 'full') next = [...day.filter((x) => !LIFT_DAYS.some((l) => l.id === x)), part]
+  else if (LIFT_DAYS.some((l) => l.id === part)) next = [...day.filter((x) => x !== 'full'), part]
+  else next = [...day, part]
+  const order = [...LIFT_DAYS, ...EXTRA_DAYS].map((x) => x.id as DayPart)
+  return week.map((x, i) => (i === d ? next.sort((a, b) => order.indexOf(a) - order.indexOf(b)) : x))
+}
+
+const SHORT_PART: Record<DayPart, string> = { full: 'Full', upper: 'Upper', lower: 'Lower', push: 'Push', pull: 'Pull', legs: 'Legs', stretch: 'Stretch', yoga: 'Yoga', balance: 'Balance' }
+
+/**
+ * The week at a glance: tap a day to make it a rest day or any mix of lifting (push, pull, legs, upper,
+ * lower, full body) and stretch, yoga or balance. Any change makes the week your own.
+ */
+function DayPicker({ f, setFit, today }: { f: FitnessSettings; setFit: (patch: Partial<FitnessSettings>) => void; today: number }) {
+  const [sel, setSel] = useState<number | null>(null)
+  const week = weekLayout(f)
+  const set = (next: DayPart[][]) => setFit({ layout: 'custom', week: next })
+  const day = sel === null ? [] : week[sel]
+  return (
+    <section className="card day-picker" aria-label="Your training days">
+      <div className="day-strip" role="group" aria-label="Days of the week">
+        {week.map((d, i) => {
+          const label = d.length ? SHORT_PART[d[0]] + (d.length > 1 ? ` +${d.length - 1}` : '') : 'Rest'
+          return (
+            <button key={i} type="button" aria-pressed={sel === i}
+              className={`day-cell ${d.length ? (d.some(isLiftDay) ? 'lift' : 'extra') : 'rest'} ${sel === i ? 'on' : ''} ${i === today ? 'today' : ''}`}
+              aria-label={`${FULL_DAYS[i]}: ${d.length ? d.map((x) => DAY_PART_LABEL[x]).join(' and ') : 'rest'}`}
+              onClick={() => setSel(sel === i ? null : i)}>
+              <span className="day-cell-name">{DAYS[i]}</span>
+              <span className="day-cell-kind">{label}</span>
+            </button>
+          )
+        })}
+      </div>
+      {sel === null
+        ? <p className="muted small">Tap a day to choose what it holds.</p>
+        : (
+          <div className="day-picker-edit">
+            <p className="small"><strong>{FULL_DAYS[sel]}</strong> <span className="muted">· pick one or combine, e.g. Push + Stretch</span></p>
+            <div className="trigger-list">
+              <button type="button" className={`toggle-chip small ${!day.length ? 'on' : ''}`} aria-pressed={!day.length} onClick={() => set(week.map((x, i) => (i === sel ? [] : x)))}>
+                {!day.length && <Icon name="check" size={13} />} Rest
+              </button>
+              {[...LIFT_DAYS, ...EXTRA_DAYS].map((x) => {
+                const on = day.includes(x.id)
+                return (
+                  <button key={x.id} type="button" className={`toggle-chip small ${on ? 'on' : ''} ${isLiftDay(x.id) ? '' : 'extra'}`} aria-pressed={on} title={x.detail} onClick={() => set(toggleDayPart(week, sel, x.id))}>
+                    {on && <Icon name="check" size={13} />} {x.label}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        )}
+    </section>
+  )
+}
+
 /** Your own week: tick what each day holds; mix lifting with stretch, yoga or balance. */
 function WeekEditor({ f, setFit }: { f: FitnessSettings; setFit: (patch: Partial<FitnessSettings>) => void }) {
   const week = f.week?.length === 7 ? f.week : weekLayout(f)
-  const toggle = (d: number, part: DayPart) => {
-    const day = week[d]
-    let next: DayPart[]
-    if (day.includes(part)) next = day.filter((x) => x !== part)
-    // Full body covers everything, so it replaces other lifting types (and they replace it).
-    else if (part === 'full') next = [...day.filter((x) => !LIFT_DAYS.some((l) => l.id === x)), part]
-    else if (LIFT_DAYS.some((l) => l.id === part)) next = [...day.filter((x) => x !== 'full'), part]
-    else next = [...day, part]
-    const order = [...LIFT_DAYS, ...EXTRA_DAYS].map((x) => x.id as DayPart)
-    setFit({ week: week.map((x, i) => (i === d ? next.sort((a, b) => order.indexOf(a) - order.indexOf(b)) : x)) })
-  }
+  const toggle = (d: number, part: DayPart) => setFit({ week: toggleDayPart(week, d, part) })
   const lifting = week.filter((d) => d.some((x) => LIFT_DAYS.some((l) => l.id === x))).length
   return (
     <>
@@ -594,12 +651,16 @@ function Setup({ f, p, setFit, setProfile, onDone }: {
 }
 
 /** Optional blocks: injury-proofing and posture. */
-function Extras({ f, setFit, onPosture }: { f: FitnessSettings; setFit: (patch: Partial<FitnessSettings>) => void; onPosture: () => void }) {
+const BONE_CLAIM = { text: 'About 50 jumps four times a week raised hip bone density by about 1.5% in pooled trials, and the UK osteoporosis consensus suggests about 50 moderate impacts on most days, building up gradually.', evidence: 'moderate' as const, sources: ['florence_jumps' as const, 'ssst_2022' as const] }
+
+function Extras({ f, p, setFit, onPosture }: { f: FitnessSettings; p: Profile; setFit: (patch: Partial<FitnessSettings>) => void; onPosture: () => void }) {
   const toggle = (id: TrainingAddOn) => {
     const on = !!f.addOns?.includes(id)
     setFit({ addOns: on ? (f.addOns ?? []).filter((x) => x !== id) : [...(f.addOns ?? []), id] })
   }
   const tendon = !!f.addOns?.includes('tendon')
+  const bone = !!f.addOns?.includes('bone')
+  const auto = boneOn({ ...f, addOns: (f.addOns ?? []).filter((x) => x !== 'bone') }, p)
   const fascia = !!f.addOns?.includes('fascia')
   return (
     <div className="stack tight">
@@ -618,6 +679,15 @@ function Extras({ f, setFit, onPosture }: { f: FitnessSettings; setFit: (patch: 
       <label className={`toggle compact ${tendon ? 'on' : ''}`}>
         <input type="checkbox" checked={tendon} onChange={() => toggle('tendon')} />
         <span><strong>Injury-proofing</strong><small>{TENDON.dose} <Why claims={TENDON.claims} /></small></span>
+      </label>
+      <label className={`toggle compact ${bone || auto ? 'on' : ''}`}>
+        <input type="checkbox" checked={bone || auto} disabled={auto} onChange={() => toggle('bone')} />
+        <span>
+          <strong>Bone strength</strong>
+          <small>
+            {auto ? 'On for your osteoporosis or spine fracture. ' : ''}About 50 heel drops, stomps or small hops on four days a week, the gentlest first. Bones respond to short, sharp loads. <Why claims={[BONE_CLAIM]} />
+          </small>
+        </span>
       </label>
       <p className="muted small">Posture work (forward head, rounded shoulders, pelvic tilt and more) now lives in <button type="button" className="link small" onClick={onPosture}>Stretch & posture</button>, where it’s built into your week.</p>
     </div>

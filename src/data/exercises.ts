@@ -13,6 +13,7 @@ import { DIAGRAMS_CORE, FORM_CORE, HEADS_CORE } from './extra/core'
 import { DIAGRAMS_LEGS, FORM_LEGS, HEADS_LEGS } from './extra/legs'
 import { DIAGRAMS_SHOULDERS, FORM_SHOULDERS, HEADS_SHOULDERS } from './extra/shoulders'
 import { DIAGRAMS_BALANCE, EX_BALANCE, FORM_BALANCE, HEADS_BALANCE } from './extra/balance'
+import { DIAGRAMS_BONE, EX_BONE, FORM_BONE, HEADS_BONE } from './extra/bone'
 import { DIAGRAMS_MOBILITY_LOWER, EX_MOBILITY_LOWER, FORM_MOBILITY_LOWER, HEADS_MOBILITY_LOWER } from './extra/mobility_lower'
 import { DIAGRAMS_MOBILITY_UPPER, EX_MOBILITY_UPPER, FORM_MOBILITY_UPPER, HEADS_MOBILITY_UPPER } from './extra/mobility_upper'
 import { DIAGRAMS_YOGA, EX_YOGA, FORM_YOGA, HEADS_YOGA } from './extra/yoga'
@@ -140,9 +141,10 @@ export type Stress =
   | 'head_down' // head lower than the heart
   | 'floor' // getting down onto the floor
   | 'prone' // lying face down
+  | 'impact' // jumping and landing
 
 /** What an exercise is for: lifting builds muscle; the rest are planned on stretch, yoga and balance days. */
-export type ExerciseKind = 'strength' | 'mobility' | 'yoga' | 'balance'
+export type ExerciseKind = 'strength' | 'mobility' | 'yoga' | 'balance' | 'bone'
 
 /** Body regions people can ask to stretch more. */
 export type Region =
@@ -340,7 +342,7 @@ for (const e of LIFTS) {
   if (ONE_SIDE.includes(e.id)) e.unilateral = true
 }
 
-export const EXERCISES: Exercise[] = [...LIFTS, ...EX_MOBILITY_UPPER, ...EX_MOBILITY_LOWER, ...EX_YOGA, ...EX_BALANCE]
+export const EXERCISES: Exercise[] = [...LIFTS, ...EX_MOBILITY_UPPER, ...EX_MOBILITY_LOWER, ...EX_YOGA, ...EX_BALANCE, ...EX_BONE]
 
 export const EXERCISE_BY_ID = Object.fromEntries(EXERCISES.map((e) => [e.id, e])) as Record<string, Exercise>
 
@@ -418,15 +420,15 @@ export interface HeadSpec { prime: HeadId[]; assist: HeadId[]; stabilize?: HeadI
 
 export const HEADS: Record<string, HeadSpec> = {
   ...HEADS_CHEST, ...HEADS_BACK, ...HEADS_SHOULDERS, ...HEADS_LEGS, ...HEADS_CORE,
-  ...HEADS_MOBILITY_UPPER, ...HEADS_MOBILITY_LOWER, ...HEADS_YOGA, ...HEADS_BALANCE,
+  ...HEADS_MOBILITY_UPPER, ...HEADS_MOBILITY_LOWER, ...HEADS_YOGA, ...HEADS_BALANCE, ...HEADS_BONE,
 }
 
 /** Diagrams and form guides for exercises added with equipment choice; merged into DIAGRAMS and FORM. */
 export const EXTRA_DIAGRAMS: Record<string, Diagram> = {
   ...DIAGRAMS_CHEST, ...DIAGRAMS_BACK, ...DIAGRAMS_SHOULDERS, ...DIAGRAMS_LEGS, ...DIAGRAMS_CORE,
-  ...DIAGRAMS_MOBILITY_UPPER, ...DIAGRAMS_MOBILITY_LOWER, ...DIAGRAMS_YOGA, ...DIAGRAMS_BALANCE,
+  ...DIAGRAMS_MOBILITY_UPPER, ...DIAGRAMS_MOBILITY_LOWER, ...DIAGRAMS_YOGA, ...DIAGRAMS_BALANCE, ...DIAGRAMS_BONE,
 }
 export const EXTRA_FORM: Record<string, FormGuide> = {
   ...FORM_CHEST, ...FORM_BACK, ...FORM_SHOULDERS, ...FORM_LEGS, ...FORM_CORE,
-  ...FORM_MOBILITY_UPPER, ...FORM_MOBILITY_LOWER, ...FORM_YOGA, ...FORM_BALANCE,
+  ...FORM_MOBILITY_UPPER, ...FORM_MOBILITY_LOWER, ...FORM_YOGA, ...FORM_BALANCE, ...FORM_BONE,
 }

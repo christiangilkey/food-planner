@@ -8,7 +8,7 @@ import { ExerciseNotes } from './ExerciseNotes'
 import { LiftLog } from './LiftLog'
 import { RestBar } from './WorkoutTimer'
 import { compareExercises, headline, swapTag, type SwapPoint } from '../lib/compare'
-import { activePlace, alternativesFor, buildProgram, type PlannedExercise } from '../lib/training'
+import { activePlace, adaptationsFor, alternativesFor, buildProgram, type PlannedExercise } from '../lib/training'
 import { loadContext } from '../lib/muscleLoad'
 import { SwapImpact } from './MuscleMaps'
 import type { Program } from '../lib/training'
@@ -25,6 +25,18 @@ function Evidence({ evidence, sources, note, label }: { evidence: FormEvidence; 
   return evidence === 'convention'
     ? <Why sources={sources} convention={CONVENTION} label={label} />
     : <Why evidence={evidence} sources={sources} convention={note} label={label} />
+}
+
+/** How this exercise changes for your limitations and health, if it does. */
+function Adjusted({ e, state }: { e: Exercise; state: ViewProps['state'] }) {
+  const lines = adaptationsFor(e, state.fitness, state.profile)
+  if (!lines.length) return null
+  return (
+    <section className="adjusted">
+      <h3 className="with-icon"><Icon name="shield" size={16} /> Adjusted for you</h3>
+      <ul className="small">{lines.map((t) => <li key={t}>{t}</li>)}</ul>
+    </section>
+  )
 }
 
 /** One rule from the research as a plain line with its "Why?". */
@@ -54,6 +66,7 @@ export function FormSheet({ id, careful, onClose, log }: {
         {log && <LiftLog exercise={ex} dose={log.dose} state={log.state} update={log.update} onLogged={onClose} />}
         {log && <ExerciseNotes key={id} id={id} name={ex.name} state={log.state} update={log.update} />}
         {log?.dose && <SwapPanel x={log.dose} weekday={log.weekday} state={log.state} update={log.update} onDone={onClose} />}
+        {log && <Adjusted e={ex} state={log.state} />}
         {log && <h3>How to do it</h3>}
         {DIAGRAMS[id] && <ExerciseDiagram d={DIAGRAMS[id]} name={ex.name} />}
         <p className="muted small form-cue"><AngleText>{ex.cue}</AngleText></p>
@@ -92,7 +105,7 @@ export function FormSheet({ id, careful, onClose, log }: {
             <p className="muted small"><RuleLine id="stretch_weekly" /> <RuleLine id="stretch_pre_short" /></p>
           </>
         )}
-        {!lift && kindOf(ex) !== 'balance' && <p className="muted small"><RuleLine id="stretch_weekly" /></p>}
+        {(kindOf(ex) === 'mobility' || kindOf(ex) === 'yoga') && <p className="muted small"><RuleLine id="stretch_weekly" /></p>}
 
         <p className="muted small">Setup and movement cues are coaching guidance (ACE and common practice), not tested one by one in trials.</p>
       </div>
@@ -115,7 +128,7 @@ function MusclesUsed({ e }: { e: Exercise }) {
   const lift = isLift(e)
   return (
     <section className="muscles-used" aria-label="Muscles worked">
-      <h3>{lift ? 'Muscles worked' : kindOf(e) === 'balance' ? 'Muscles that keep you steady' : 'Muscles stretched and working'}</h3>
+      <h3>{lift || kindOf(e) === 'bone' ? 'Muscles worked' : kindOf(e) === 'balance' ? 'Muscles that keep you steady' : 'Muscles stretched and working'}</h3>
       {roles(e).map(({ key, title }) => {
         const list = h[key] ?? []
         if (!list.length) return null

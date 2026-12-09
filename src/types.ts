@@ -380,7 +380,7 @@ export interface BodyCheckIn {
 }
 
 /** Extra blocks added to the training week. */
-export type TrainingAddOn = 'tendon' | 'posture' | 'fascia'
+export type TrainingAddOn = 'tendon' | 'posture' | 'fascia' | 'bone'
 
 export interface FitnessSettings {
   /** The user has set up a training plan. */
