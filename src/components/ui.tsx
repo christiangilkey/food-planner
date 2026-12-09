@@ -64,7 +64,7 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
     <motion.div className="sheet-backdrop" onClick={onClose} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.18 }}>
       <motion.div
         className="sheet" role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}
-        initial={{ y: 32, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ type: 'spring', stiffness: 420, damping: 36 }}
+        initial={{ y: 24, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ duration: 0.18, ease: 'easeOut' }}
       >
         <div className="sheet-head">
           <h2>{title}</h2>

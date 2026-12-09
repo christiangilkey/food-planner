@@ -76,7 +76,7 @@ export default function App() {
   const initial = (state.profile.name.trim()[0] ?? '').toUpperCase()
 
   return (
-    <MotionConfig reducedMotion="user" transition={{ duration: 0.22, ease: [0.25, 0.8, 0.25, 1] }}>
+    <MotionConfig reducedMotion="user" transition={{ duration: 0.18, ease: 'easeOut' }}>
       <RecipeViewerProvider state={state}>
         <div className="app">
           <header className="topbar">
@@ -95,7 +95,7 @@ export default function App() {
           <main className="content" ref={mainRef}>
             <motion.div style={{ x: dragX }}>
               {/* Enter-only slide: the new page mounts immediately, so it can never get stuck behind an exit animation. */}
-              <motion.div key={`${tab}-${section}`} initial={dir ? { x: dir * 40, opacity: 0 } : false} animate={{ x: 0, opacity: 1 }} transition={{ duration: 0.2 }}>
+              <motion.div key={`${tab}-${section}`} initial={dir ? { x: dir * 40, opacity: 0 } : false} animate={{ x: 0, opacity: 1 }} transition={{ duration: 0.18, ease: 'easeOut' }}>
                 {tab === 'today' && <TodayView {...props} />}
                 {tab === 'week' && <PlanView {...props} />}
                 {tab === 'shop' && <ShopView {...props} section={section} />}
@@ -109,7 +109,6 @@ export default function App() {
           <nav className="tabbar" aria-label="Sections">
             {TABS.map((t) => (
               <button key={t.id} className={tab === t.id ? 'active' : ''} onClick={() => goTo(t.id)} aria-current={tab === t.id ? 'page' : undefined}>
-                {tab === t.id && <motion.span layoutId="tab-indicator" className="tab-indicator" transition={{ type: 'spring', stiffness: 500, damping: 38 }} />}
                 <Icon name={t.icon} size={22} />
                 <span>{t.label}</span>
               </button>

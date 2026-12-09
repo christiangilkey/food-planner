@@ -33,8 +33,7 @@ const STEPS: Record<Platform, { title: string; steps: string[] }> = {
 }
 
 /**
- * Top-bar button with a glowing ring that circles it, inviting you to add the app to your home
- * screen. It opens the instructions, and it's gone once the app is opened from the home screen.
+ * Top-bar button that offers to add the app to your home screen. It opens the instructions, and it's gone once the app is opened from the home screen.
  */
 export function InstallButton() {
   const install = useInstall()
@@ -43,7 +42,6 @@ export function InstallButton() {
   return (
     <>
       <button className="install-ring" onClick={() => setOpen(true)} aria-label="Add this app to your home screen" title="Add to your home screen">
-        <span className="install-ring-glow" aria-hidden />
         <Icon name="squarePlus" size={18} />
       </button>
       {/* Rendered at the page level: the top bar's blur would otherwise trap the sheet inside the bar. */}
