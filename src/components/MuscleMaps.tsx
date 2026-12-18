@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import type { Exercise, Muscle } from '../data/training'
-import { analyzeWeek, CLAIMS, MUSCLE_LABEL, withSwap, worst, type DayLoad, type LoadContext, type MuscleDay, type StrainFlag, type WeekMuscle } from '../lib/muscleLoad'
+import { analyzeWeek, CLAIMS, MUSCLE_LABEL, withSwap, type LoadContext, type StrainFlag, type WeekMuscle } from '../lib/muscleLoad'
 import type { Program } from '../lib/training'
 import { BodyMap, MapLegend, mapSummary, type MapTone } from './BodyMap'
 import { Icon } from './Icon'
@@ -17,77 +17,7 @@ function DetailsToggle({ open, onToggle, summary }: { open: boolean; onToggle: (
 
 const fmt = (n: number) => (Math.abs(n - Math.round(n)) < 0.05 ? String(Math.round(n)) : n.toFixed(1))
 
-const DAY_WORDS: Partial<Record<MapTone, string>> = { light: 'Light work', mid: 'Moderate work', high: 'Hard work', watch: 'Worth watching', over: 'Overworked' }
 const WEEK_WORDS: Partial<Record<MapTone, string>> = { none: 'Not trained', under: 'Below target', on: 'On target', watch: 'Worth watching', over: 'Overworked' }
-
-/** What made up a muscle's work that day: each exercise, its sets, and whether you added it. */
-function Contributions({ md }: { md: MuscleDay }) {
-  return (
-    <ul className="small">
-      {md.from.map((c, i) => (
-        <li key={i}>
-          {c.exercise.name} · {fmt(c.sets)} set{c.sets === 1 ? '' : 's'}{c.role === 'helper' ? ' (as a helper, counts half)' : ''}
-          {c.added && <strong> · added by you</strong>}
-          {c.swappedFrom && <strong> · your swap</strong>}
-          {c.novel && <span className="muted"> · new to you</span>}
-        </li>
-      ))}
-    </ul>
-  )
-}
-
-/** One flagged muscle: what's wrong, why, and which exercises add up to it. */
-function StrainItem({ md }: { md: MuscleDay }) {
-  const level = worst(md.flags) ?? 'watch'
-  const claims = md.flags.map((f) => f.claim).filter((c, i, a) => a.indexOf(c) === i)
-  const conventions = claims.map((c) => c.convention).filter(Boolean).join(' ')
-  return (
-    <li className={`strain-item level-${level}`}>
-      <strong className="small">{MUSCLE_LABEL[md.muscle]} · {level === 'over' ? 'overworked' : 'keep an eye on it'}</strong>
-      {md.flags.map((f: StrainFlag) => <span key={f.text} className="small">{f.text.replace(`${MUSCLE_LABEL[md.muscle]}: `, '')}</span>)}
-      <Contributions md={md} />
-      <span className="small"><Why claims={claims} convention={conventions} /></span>
-    </li>
-  )
-}
-
-/**
- * A training day on the body map: every muscle it works, how hard, and anything overworked, with
- * the exercises behind it (including the ones you added) so you can see what to change.
- */
-export function DayMap({ day }: { day: DayLoad }) {
-  const [details, setDetails] = useState(false)
-  const muscles = Object.values(day.muscles).filter((m) => m.sets > 0).sort((a, b) => b.sets - a.sets)
-  if (!muscles.length) return null
-  const tones = Object.fromEntries(Object.values(day.muscles).map((m) => [m.muscle, m.tone])) as Record<Muscle, MapTone>
-  const flagged = muscles.filter((m) => m.flags.length)
-  const multi = muscles.filter((m) => m.from.filter((c) => c.role === 'main').length > 1 && !m.flags.length)
-  return (
-    <section className="day-map" aria-label="Muscles this day works">
-      <BodyMap tones={tones} label={`Muscles this day works. ${mapSummary(tones, DAY_WORDS)}`} />
-      <MapLegend kind="day" />
-      <DetailsToggle open={details} onToggle={() => setDetails(!details)}
-        summary={flagged.length ? `Why ${flagged.length === 1 ? 'a muscle is' : `${flagged.length} muscles are`} flagged, and sets per muscle` : 'Nothing overworked · sets per muscle'} />
-      {details && flagged.length > 0 && <ul className="strain-list">{flagged.map((m) => <StrainItem key={m.muscle} md={m} />)}</ul>}
-      {details && multi.length > 0 && (
-        <p className="muted small">
-          {multi.map((m) => MUSCLE_LABEL[m.muscle]).join(', ')} {multi.length === 1 ? 'gets' : 'get'} more than one exercise here, which is fine: the total hard sets and the rest before the next session are what matter. <Why claims={[CLAIMS.session]} />
-        </p>
-      )}
-      {details && day.usesLog && <p className="muted small">Recovery here uses what you logged in the last three days.</p>}
-      {details && (
-        <ul className="muscle-sets small">
-          {muscles.map((m) => (
-            <li key={m.muscle} className="row-between">
-              <span><span className={`map-swatch tone-${m.tone}`} aria-hidden />{MUSCLE_LABEL[m.muscle]}</span>
-              <span className="muted">{fmt(m.sets)} hard sets{m.carry > 0.5 ? ` · carrying ${fmt(m.carry)} from before` : ''}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  )
-}
 
 /** The whole week by muscle: untrained, below target, on target or overworked. */
 export function WeekMap({ week, notes = [] }: { week: WeekMuscle[]; notes?: string[] }) {
@@ -129,7 +59,7 @@ export function WeekMap({ week, notes = [] }: { week: WeekMuscle[]; notes?: stri
 }
 
 /**
- * What a swap would do to the body: the day's map now and after the swap, how many sets each muscle
+ * What a swap would do to the body: how many sets each muscle
  * gains or loses (that day and over the week), and which warnings it adds or clears.
  */
 export function SwapImpact({ program, ctx, fromId, to, weekday }: { program: Program; ctx: LoadContext; fromId: string; to: Exercise; weekday?: number }) {
@@ -141,7 +71,6 @@ export function SwapImpact({ program, ctx, fromId, to, weekday }: { program: Pro
   const a = wd !== undefined ? before.get(wd) : undefined
   const b = wd !== undefined ? after.get(wd) : undefined
   if (!a || !b) return null
-  const tones = (d: DayLoad) => Object.fromEntries(Object.values(d.muscles).map((m) => [m.muscle, m.tone])) as Record<Muscle, MapTone>
   const changes = Object.values(b.muscles)
     .map((m) => ({ m: m.muscle, day: m.sets - a.muscles[m.muscle].sets, week: (swapped.weekly[m.muscle]?.sets ?? 0) - (program.weekly[m.muscle]?.sets ?? 0) }))
     .filter((c) => Math.abs(c.day) > 0.01 || Math.abs(c.week) > 0.01)
@@ -153,10 +82,6 @@ export function SwapImpact({ program, ctx, fromId, to, weekday }: { program: Pro
   const sign = (n: number) => `${n > 0 ? '+' : '−'}${fmt(Math.abs(n))}`
   return (
     <div className="swap-impact">
-      <div className="map-pair">
-        <div><BodyMap tones={tones(a)} label={`Now: ${mapSummary(tones(a), DAY_WORDS)}`} /><span className="small muted">Now</span></div>
-        <div><BodyMap tones={tones(b)} label={`After the swap: ${mapSummary(tones(b), DAY_WORDS)}`} /><span className="small muted">After the swap</span></div>
-      </div>
       {changes.length > 0
         ? (
           <ul className="swap-deltas small">

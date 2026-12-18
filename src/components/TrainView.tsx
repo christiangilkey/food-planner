@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import type { Tab } from '../App'
 import {
   CHECKINS, DAY_PART_LABEL, EXERCISE_BY_ID, EXPERIENCE, EXTRA_DAYS, FASCIA, HORMONE_CUES, isLift, isLiftDay, LAYOUTS, LIFT_DAYS, MOBILITY_MYTHS, MUSCLE_LABEL, MUSCLES, NOT_FOR_YOU, PRINCIPLES, REGION_LABEL, REGIONS, TENDON, TRAINING_GOALS, VTAPER,
@@ -6,16 +6,17 @@ import {
 } from '../data/training'
 import { DAY_TYPE_CLAIMS, POSTURE_GOALS, type PostureGoalId } from '../data/mobility'
 import { hasCondition } from '../lib/conditions'
-import { activePlace, adaptationsFor, addableFor, boneOn, bodyTrend, buildProgram, DEFAULT_EXTRA_MIN, liftDayCount, placesOf, fuelAdvice, muscleList, weekLayout, type Block, type FuelAdvice, type PlannedExercise, type Program, type Session } from '../lib/training'
+import { activePlace, adaptationsFor, addableFor, boneOn, bodyTrend, DEFAULT_EXTRA_MIN, liftDayCount, placesOf, fuelAdvice, muscleList, weekLayout, type Block, type FuelAdvice, type PlannedExercise, type Program, type Session } from '../lib/training'
 import { hasValue, inUnit, lastBefore, loggedOn, logKind, setText, today } from '../lib/lifts'
 import { DAYS } from '../lib/plan-utils'
+import { parseProgram, programFor } from '../lib/customProgram'
 import type { BodyCheckIn, FitnessSettings, LiftEntry, Profile, TrainingAddOn, WeightUnit } from '../types'
 import type { Drill } from '../data/training'
 import { DrillSheet, FormSheet, LiftingRules, RuleLine, SwapChooser } from './FormGuide'
 import { swapTag } from '../lib/compare'
 import { WorkoutTimer } from './WorkoutTimer'
 import { AngleText } from './Angle'
-import { DayMap, WeekMap } from './MuscleMaps'
+import { WeekMap } from './MuscleMaps'
 import { analyzeWeek, flagsFor, loadContext, weekBalance, worst, type DayLoad } from '../lib/muscleLoad'
 import { EquipmentEditor, LimitsEditor, PlaceBar } from './TrainSetup'
 import { parseRest, restStart } from '../lib/timer'
@@ -25,7 +26,7 @@ import { Bar, Cite, EvidenceChip, Sheet, Sourced, Why, type ViewProps } from './
 const SESSION_LENGTHS = [30, 45, 60, 75, 90]
 const FULL_DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 
-type Panel = 'setup' | 'equipment' | 'limits' | 'stretch' | 'meals' | 'checkins' | 'extras' | 'health' | 'learn'
+type Panel = 'setup' | 'equipment' | 'limits' | 'stretch' | 'meals' | 'checkins' | 'extras' | 'health' | 'learn' | 'program'
 
 /** Which session is next: today's if it's still today, else the next day with one. */
 function nextSession(p: Program, today: number): Session | undefined {
@@ -46,7 +47,18 @@ export function TrainView({ state, update, goTo }: ViewProps & { goTo: (t: Tab, 
     })
   const setProfile = (patch: Partial<Profile>) => update((s) => ({ ...s, profile: { ...s.profile, ...patch } }))
 
-  const program = useMemo(() => buildProgram(f, p), [f, p])
+  const program = useMemo(() => programFor(f, p), [f, p])
+  const hold = useRef<number | undefined>(undefined)
+  const press = {
+    onPointerDown: () => { hold.current = window.setTimeout(() => setPanel('program'), 700) },
+    onPointerUp: () => window.clearTimeout(hold.current),
+    onPointerLeave: () => window.clearTimeout(hold.current),
+    onPointerCancel: () => window.clearTimeout(hold.current),
+    // Android turns a long press into a context menu (and text selection), which cancels the
+    // pointer before the timer fires; treat that menu as the long press itself.
+    onContextMenu: (e: { preventDefault: () => void }) => { e.preventDefault(); window.clearTimeout(hold.current); setPanel('program') },
+    style: { userSelect: 'none', WebkitUserSelect: 'none', WebkitTouchCallout: 'none' } as CSSProperties,
+  }
   const loads = useMemo(() => analyzeWeek(program, loadContext({ fitness: f, liftLog: state.liftLog })), [program, f, state.liftLog])
   const balance = useMemo(() => weekBalance(program, loads), [program, loads])
   const advice = useMemo(() => (f.enabled ? fuelAdvice(state) : []), [f.enabled, state])
@@ -96,7 +108,10 @@ export function TrainView({ state, update, goTo }: ViewProps & { goTo: (t: Tab, 
     <div className="stack">
       <section className="card hero">
         <p className="eyebrow">This week · {program.split}</p>
-        <h1>Training</h1>
+        <h1 className="no-select" {...press}>Training</h1>
+        {f.customProgram && (
+          <button className="chip" onClick={() => setPanel('program')}>Program · week {f.customProgram.week} of {f.customProgram.data.weeks}</button>
+        )}
         <p className="muted">
           {program.sessions.length} sessions, about {avgMin} min each
           {f.priorities.length > 0 && <> · extra work for {muscleList(f.priorities).toLowerCase()}</>}
@@ -190,11 +205,65 @@ export function TrainView({ state, update, goTo }: ViewProps & { goTo: (t: Tab, 
           ))}
         </Sheet>
       )}
+      {panel === 'program' && (
+        <Sheet title="Private program" onClose={close}>
+          <ProgramPanel f={f} setFit={setFit} />
+        </Sheet>
+      )}
       {panel === 'learn' && (
         <Sheet title="How it works" onClose={close}>
           <Learn program={program} f={f} p={p} />
         </Sheet>
       )}
+    </div>
+  )
+}
+
+/**
+ * The hidden program loader (long-press the Training title). It reads a JSON file from this phone,
+ * and the program stays in this phone's storage only. Nothing about it ships with the app.
+ */
+function ProgramPanel({ f, setFit }: { f: FitnessSettings; setFit: (patch: Partial<FitnessSettings>) => void }) {
+  const [error, setError] = useState('')
+  const c = f.customProgram
+  const load = async (file: File | undefined) => {
+    if (!file) return
+    setError('')
+    try {
+      const data = parseProgram(JSON.parse(await file.text()))
+      if (!data) return setError('That file is not a program this app can read.')
+      setFit({ customProgram: { data, week: 1 } })
+    } catch {
+      setError('That file is not valid JSON.')
+    }
+  }
+  const week = (n: number) => c && setFit({ customProgram: { ...c, week: Math.min(c.data.weeks, Math.max(1, n)) } })
+  return (
+    <div className="stack">
+      {c ? (
+        <>
+          <p><strong>{c.data.name}</strong></p>
+          <p className="muted small">{c.data.days.length} days a week · {c.data.weeks} weeks. It replaces your normal plan until you stop it.</p>
+          <div className="row-between">
+            <span>Week</span>
+            <span className="stepper">
+              <button className="secondary" aria-label="Previous week" disabled={c.week <= 1} onClick={() => week(c.week - 1)}>−</button>
+              <span className="stepper-n">{c.week}</span>
+              <button className="secondary" aria-label="Next week" disabled={c.week >= c.data.weeks} onClick={() => week(c.week + 1)}>+</button>
+            </span>
+            <span className="muted">of {c.data.weeks}</span>
+          </div>
+          {c.data.notes?.map((n, i) => <p key={i} className="muted small">{n}</p>)}
+          <button className="ghost danger" onClick={() => setFit({ customProgram: undefined })}>Stop program</button>
+        </>
+      ) : (
+        <p className="muted small">Load a program file from this phone. It stays on this phone, and your normal plan comes back when you stop it.</p>
+      )}
+      <label className="field">
+        <span>{c ? 'Load a different file' : 'Program file'}</span>
+        <input type="file" accept=".json,application/json" onChange={(e) => void load(e.target.files?.[0])} />
+      </label>
+      {error && <p className="small" role="alert">{error}</p>}
     </div>
   )
 }
@@ -239,7 +308,7 @@ function SessionCard({ s, load, live, careful, state, update, open, onToggle }: 
   )
 }
 
-const BLOCK_ICON: Record<Block['kind'], IconName> = { stretch: 'stretch', yoga: 'flower', balance: 'footprints', cooldown: 'stretch', bone: 'bone' }
+const BLOCK_ICON: Record<Block['kind'], IconName> = { stretch: 'stretch', yoga: 'flower', balance: 'footprints', cooldown: 'stretch', bone: 'bone', warmup: 'activity', cardio: 'heartPulse', hiit: 'zap' }
 
 /**
  * A day's exercises. Tap one to log it and see how to do it; Swap shows the alternatives and what
@@ -250,10 +319,11 @@ function LiftList({ s, load, live, careful, state, update }: ViewProps & { s: Se
   const [swap, setSwap] = useState<PlannedExercise | null>(null)
   const [adding, setAdding] = useState(false)
   const date = today()
-  const row = (x: PlannedExercise) => {
+  const row = (x: PlannedExercise, warm = false) => {
     const done = live && loggedOn(state.liftLog, x.exercise.id, date)
     const lift = isLift(x.exercise)
-    const strain = flagsFor(load, x)
+    // Warm-up drills are light and don't count as hard sets, so they carry no strain warning.
+    const strain = warm ? [] : flagsFor(load, x)
     const adapted = adaptationsFor(x.exercise, state.fitness, state.profile).length > 0
     const level = worst(strain)
     return (
@@ -269,7 +339,7 @@ function LiftList({ s, load, live, careful, state, update }: ViewProps & { s: Se
         <span className="lift-row-line">
           <span className="muted small">
             {lift
-              ? <>{x.rir !== '—' ? `Stop with ${x.rir} reps left · ` : ''}<RestButton rest={x.rest} /></>
+              ? <>{x.rir !== '—' ? `Stop with ${x.rir} reps left · ` : ''}{x.rest !== '—' && <RestButton rest={x.rest} />}</>
               : (x.exercise.regions ?? []).map((r) => REGION_LABEL[r]).join(', ')}
           </span>
           <button type="button" className="link small lift-swap" onClick={(e) => { e.stopPropagation(); setSwap(x) }} aria-label={`Swap or remove ${x.exercise.name}`}>
@@ -291,16 +361,17 @@ function LiftList({ s, load, live, careful, state, update }: ViewProps & { s: Se
       </li>
     )
   }
+  const block = (b: Block, i: number) => (
+    <div key={`${b.kind}-${i}`} className="lift-block">
+      <h4 className="block-title"><Icon name={BLOCK_ICON[b.kind]} size={16} /> {b.title} <span className="muted small">about {b.minutes} min</span></h4>
+      {b.items.length > 0 && <ol className="lift-list">{b.items.map((x) => row(x, b.kind === 'warmup'))}</ol>}
+    </div>
+  )
   return (
     <>
-      {load && <DayMap day={load} />}
-      {s.exercises.length > 0 && <ol className="lift-list">{s.exercises.map(row)}</ol>}
-      {s.blocks.map((b, i) => (
-        <div key={`${b.kind}-${i}`} className="lift-block">
-          <h4 className="block-title"><Icon name={BLOCK_ICON[b.kind]} size={16} /> {b.title} <span className="muted small">about {b.minutes} min</span></h4>
-          <ol className="lift-list">{b.items.map(row)}</ol>
-        </div>
-      ))}
+      {s.blocks.filter((b) => b.kind === 'warmup').map(block)}
+      {s.exercises.length > 0 && <ol className="lift-list">{s.exercises.map((x) => row(x))}</ol>}
+      {s.blocks.filter((b) => b.kind !== 'warmup').map(block)}
       <button type="button" className="link small add-to-day" onClick={() => setAdding(true)}><Icon name="plus" size={14} /> Add an exercise to this day</button>
       <p className="muted small lift-foot">
         Tap an exercise to log it, see a diagram and form tips; Swap shows what else fits and what it would change. <RuleLine id="warmup_ramp" /> When every set reaches the top of the rep range, add a little weight. <Why sources={['acsm_progression']} label="Source" />
@@ -319,13 +390,13 @@ function LiftList({ s, load, live, careful, state, update }: ViewProps & { s: Se
 const EXERCISE_NAME = (id: string) => EXERCISE_BY_ID[id]?.name ?? id
 
 const ADD_TABS: { id: ExerciseKind; label: string }[] = [
-  { id: 'strength', label: 'Lifts' }, { id: 'mobility', label: 'Stretches' }, { id: 'yoga', label: 'Yoga' }, { id: 'balance', label: 'Balance' }, { id: 'bone', label: 'Bone' },
+  { id: 'strength', label: 'Lifts' }, { id: 'mobility', label: 'Stretches' }, { id: 'yoga', label: 'Yoga' }, { id: 'balance', label: 'Balance' }, { id: 'bone', label: 'Bone' }, { id: 'cardio', label: 'Cardio' },
 ]
 
 /** Add any exercise that fits your equipment and body to one day. */
 function AddSheet({ s, state, update, onClose }: ViewProps & { s: Session; onClose: () => void }) {
   const f = state.fitness
-  const [tab, setTab] = useState<ExerciseKind>(s.parts.some((x) => LIFT_DAYS.some((d) => d.id === x)) ? 'strength' : s.parts.includes('yoga') ? 'yoga' : s.parts.includes('balance') ? 'balance' : 'mobility')
+  const [tab, setTab] = useState<ExerciseKind>(s.parts.some((x) => LIFT_DAYS.some((d) => d.id === x)) ? 'strength' : s.parts.includes('yoga') ? 'yoga' : s.parts.includes('balance') ? 'balance' : s.parts.some((x) => x === 'cardio' || x === 'hiit') ? 'cardio' : 'mobility')
   const [q, setQ] = useState('')
   const all = addableFor(s, f, state.profile)
   const shown = all[tab].filter((e) => !q.trim() || e.name.toLowerCase().includes(q.trim().toLowerCase()))
@@ -428,7 +499,7 @@ function toggleDayPart(week: DayPart[][], d: number, part: DayPart): DayPart[][]
   return week.map((x, i) => (i === d ? next.sort((a, b) => order.indexOf(a) - order.indexOf(b)) : x))
 }
 
-const SHORT_PART: Record<DayPart, string> = { full: 'Full', upper: 'Upper', lower: 'Lower', push: 'Push', pull: 'Pull', legs: 'Legs', stretch: 'Stretch', yoga: 'Yoga', balance: 'Balance' }
+const SHORT_PART: Record<DayPart, string> = { full: 'Full', upper: 'Upper', lower: 'Lower', push: 'Push', pull: 'Pull', legs: 'Legs', stretch: 'Stretch', yoga: 'Yoga', balance: 'Balance', cardio: 'Cardio', hiit: 'HIIT' }
 
 /**
  * The week at a glance: tap a day to make it a rest day or any mix of lifting (push, pull, legs, upper,
@@ -515,7 +586,12 @@ function StretchSetup({ f, setFit, program, onWeek }: { f: FitnessSettings; setF
   const regions = f.stretchRegions ?? []
   const goals = f.postureGoals ?? []
   const toggleRegion = (r: Region) => setFit({ stretchRegions: regions.includes(r) ? regions.filter((x) => x !== r) : [...regions, r] })
-  const toggleGoal = (g: PostureGoalId) => setFit({ postureGoals: goals.includes(g) ? goals.filter((x) => x !== g) : [...goals, g] })
+  const corrective = f.postureCorrective ?? []
+  const toggleGoal = (g: PostureGoalId) =>
+    setFit(goals.includes(g)
+      ? { postureGoals: goals.filter((x) => x !== g), postureCorrective: corrective.filter((x) => x !== g) }
+      : { postureGoals: [...goals, g] })
+  const toggleCorrective = (g: PostureGoalId) => setFit({ postureCorrective: corrective.includes(g) ? corrective.filter((x) => x !== g) : [...corrective, g] })
   const stretchDays = program.sessions.filter((s) => s.blocks.some((b) => b.kind === 'stretch' || b.kind === 'yoga')).length
   return (
     <div className="stack tight">
@@ -540,9 +616,11 @@ function StretchSetup({ f, setFit, program, onWeek }: { f: FitnessSettings; setF
       <p className="muted small"><Why claims={DAY_TYPE_CLAIMS.stretch} label="What stretching does" /></p>
 
       <h3>Posture and mobility goals</h3>
-      <p className="muted small">Each adds stretches for the areas involved and a little strength work on two days a week.</p>
+      <p className="muted small">Each adds stretches for the areas involved and a little strength work on two days a week. Two have a fuller corrective program, dosed like the trials that changed posture.</p>
       {POSTURE_GOALS.map((g) => {
         const on = goals.includes(g.id)
+        const full = on && !!g.corrective && corrective.includes(g.id)
+        const work = full ? g.corrective!.strengthen : g.strengthen
         return (
           <div key={g.id} className={`posture-goal ${on ? 'on' : ''}`}>
             <label className="posture-goal-head">
@@ -552,7 +630,13 @@ function StretchSetup({ f, setFit, program, onWeek }: { f: FitnessSettings; setF
             {on && (
               <div className="posture-goal-body small">
                 <p>{g.tip}</p>
-                <p className="muted">Stretches: {g.stretch.map((r) => REGIONS.find((x) => x.id === r)!.label.toLowerCase()).join(', ')}. Strength: {g.strengthen.map((w) => EXERCISE_NAME(w.options[0])).join(', ')}{g.strengthen.some((w) => w.options.length > 1) ? ' (or what fits your equipment)' : ''}. <Why claims={g.claims} convention={g.convention} /></p>
+                {g.corrective && (
+                  <label className="posture-goal-head corrective">
+                    <input type="checkbox" checked={full} onChange={() => toggleCorrective(g.id)} />
+                    <span><strong>Corrective program</strong><small>{g.corrective.detail}</small></span>
+                  </label>
+                )}
+                <p className="muted">Stretches: {g.stretch.map((r) => REGIONS.find((x) => x.id === r)!.label.toLowerCase()).join(', ')}. {full ? 'Program, 3 days a week' : 'Strength'}: {work.map((w) => `${EXERCISE_NAME(w.options[0])}${full ? ` ${w.sets} × ${w.reps}` : ''}`).join(', ')}{work.some((w) => w.options.length > 1) ? ' (or what fits your equipment)' : ''}. {full ? <Why claims={g.corrective!.claims} convention={g.corrective!.convention} /> : <Why claims={g.claims} convention={g.convention} />}</p>
               </div>
             )}
           </div>

@@ -2,6 +2,7 @@ import type { DietTag } from './data/diets'
 import type { Access, DayPart, EquipmentId, Experience, ExtraDay, Layout, Muscle, Region, TrainingGoal } from './data/training'
 import type { PostureGoalId } from './data/mobility'
 import type { LimitationId } from './data/limitations'
+import type { CustomProgram } from './lib/customProgram'
 
 export type Sex = 'male' | 'female'
 export type Activity = 'sedentary' | 'light' | 'moderate' | 'very' | 'athlete'
@@ -421,10 +422,14 @@ export interface FitnessSettings {
   stretchRegions?: Region[]
   /** Posture and mobility goals. */
   postureGoals?: PostureGoalId[]
+  /** Posture goals switched to their fuller, three-days-a-week program. */
+  postureCorrective?: PostureGoalId[]
   /** Minutes for each stretch, yoga or balance session. */
   extraMin?: number
   /** Changes to single days, keyed by weekday (0 = Monday): exercises added or taken out. */
   dayEdits?: Record<string, DayEdit>
+  /** A private program loaded from a file on this phone; replaces the built week while set. */
+  customProgram?: CustomProgram
 }
 
 export interface DayEdit {

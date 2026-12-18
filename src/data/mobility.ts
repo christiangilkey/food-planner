@@ -23,6 +23,16 @@ export interface PostureGoal {
   convention: string
   /** One plain sentence shown with the goal. */
   tip: string
+  /**
+   * A fuller program, closer to what the trials used (about three days a week for 8+ weeks), that
+   * someone can switch on in place of the light version.
+   */
+  corrective?: {
+    detail: string
+    strengthen: { options: string[]; sets: number; reps: string; note: string }[]
+    claims: Claim[]
+    convention: string
+  }
 }
 
 const ROW = ['chest_db_row', 'chest_row', 'cable_row', 'db_row', 'band_row', 'trx_row', 'inverted_row']
@@ -71,11 +81,29 @@ export const POSTURE_GOALS: PostureGoal[] = [
       { options: ['back_ext', 'superman'], sets: 2, reps: '8–10', note: 'Back extensions strengthen the muscles that hold the upper back upright.' },
     ],
     claims: [
-      { text: 'Exercise, especially back strengthening, modestly improves a rounded upper back in trials.', evidence: 'moderate', sources: ['ponzano_kyphosis', 'gonzalez_kyphosis', 'katzman_sheaf'] },
+      { text: 'Exercise, especially back strengthening, improves a rounded upper back in trials.', evidence: 'moderate', sources: ['ponzano_kyphosis', 'gonzalez_kyphosis', 'katzman_sheaf', 'fernandez_kyphosis'] },
       POSTURE_TRIALS,
     ],
     convention: 'The exercise choice and doses are this app’s, based on the back-strengthening trials.',
     tip: 'If the rounding is new, getting worse, or you’re losing height, mention it to your doctor: it can be a sign of spine fractures.',
+    corrective: {
+      detail: 'Back-extensor and shoulder-blade strengthening plus posture drills, on three lifting days a week. Give it 3–6 months.',
+      strengthen: [
+        { options: ['back_ext', 'superman'], sets: 3, reps: '8–12', note: 'Strengthening the muscles along the spine was the core of the programs that reduced the curve.' },
+        { options: ROW, sets: 3, reps: '10–12', note: 'Rows strengthen the muscles between the shoulder blades.' },
+        { options: REAR, sets: 3, reps: '12–15', note: 'Pulls the shoulder blades back and down; done with the chest up.' },
+        { options: ['thoracic_extension'], sets: 2, reps: '10', note: 'Moves the upper back into extension, the direction the curve resists.' },
+        { options: ['wall_angel'], sets: 2, reps: '10', note: 'Posture practice: hold the upper back tall while the arms move.' },
+        { options: ['chin_tucks'], sets: 2, reps: '10, 3-second hold', note: 'Posture practice for the head and neck, which tip forward with the upper back.' },
+      ],
+      claims: [
+        { text: 'Across 10 trials, exercise programs reduced the upper-back curve by a large amount; programs built on strengthening worked better than stretching alone.', evidence: 'moderate', sources: ['gonzalez_kyphosis'] },
+        { text: 'In a review of 9 trials in teenagers and young adults, every exercise program reduced the curve, and pain and quality of life improved too.', evidence: 'moderate', sources: ['fernandez_kyphosis'] },
+        { text: 'Spine strengthening plus posture training three times a week for 6 months reduced the curve by about 3° in a trial in older adults.', evidence: 'moderate', sources: ['katzman_sheaf'] },
+        POSTURE_TRIALS,
+      ],
+      convention: 'The trials used different exercises; this app picks back extensions, rows, rear-shoulder work and posture drills to match what they had in common, at about three sessions a week. A curve from bone shape (such as Scheuermann’s disease or old fractures) won’t straighten with exercise, though strength and comfort can still improve.',
+    },
   },
   {
     id: 'pelvic_tilt', label: 'Anterior pelvic tilt', detail: 'Pelvis tipped forward, a deep lower-back curve',
@@ -90,8 +118,24 @@ export const POSTURE_GOALS: PostureGoal[] = [
       { text: 'Across 13 studies, people with low back pain tended to have a flatter lower-back curve than people without it, not a deeper one.', evidence: 'moderate', sources: ['chun_lordosis'] },
       { text: 'Stretching the hip flexors increased how far the hip extends in a trial of people with stiff hips.', evidence: 'emerging', sources: ['pm_15330693'] },
     ],
-    convention: 'Stretching the hip flexors and strengthening the glutes and abs is a common coaching approach; no good trial shows it changes the tilt much. Do it for comfort, range and strength.',
+    convention: 'Stretching the hip flexors and strengthening the glutes and abs is a common coaching approach; only small trials show it changes the tilt. Do it for comfort, range and strength.',
     tip: 'A forward tilt is common and usually harmless; this adds range and control rather than “fixing” it.',
+    corrective: {
+      detail: 'Hip-flexor stretching with glute and core-stability work, on three lifting days a week for at least 8 weeks.',
+      strengthen: [
+        { options: ['couch_stretch', 'hip_flexor_stretch', 'standing_hip_flexor'], sets: 3, reps: '30–45 s each side', note: 'Stretches the front of the hip; squeeze the glute and tuck the pelvis to feel it.' },
+        { options: ['hip_thrust', 'db_hip_thrust', 'glute_bridge'], sets: 3, reps: '10–12', note: 'Strong glutes pull the back of the pelvis down; pause at the top with the ribs down.' },
+        { options: ['dead_bug', 'reverse_crunch', 'plank'], sets: 3, reps: '8–10 slow', note: 'Trains the abs to hold the pelvis and lower back still.' },
+        { options: ['bird_dog'], sets: 2, reps: '8 each side', note: 'Core-stability work: keep the lower back from arching as the leg reaches back.' },
+        { options: ['pelvic_tilt'], sets: 2, reps: '10 slow', note: 'Practises tipping the pelvis back, so you can find and hold the position.' },
+      ],
+      claims: [
+        { text: 'In 36 athletes with a forward-tipped pelvis, 8 weeks of core-stability training, or of hip-flexor stretching with glute and ab strengthening, three times a week reduced the tilt and the lower-back curve about equally.', evidence: 'emerging', sources: ['hassani_lcs'] },
+        { text: 'One session of hip-flexor stretching reduced forward pelvic tilt by about 1° and increased hip extension in healthy adults.', evidence: 'emerging', sources: ['preece_tilt'] },
+        { text: 'In 120 healthy young adults, 85% of men and 75% of women had some forward pelvic tilt, so it is normal, not a defect.', evidence: 'emerging', sources: ['herrington_tilt'] },
+      ],
+      convention: 'The trials are small and short; the changes were a few degrees. The exercise choice is this app’s, combining the two approaches that worked. A forward tilt is rarely a cause of pain on its own.',
+    },
   },
   {
     id: 'desk', label: 'Stiff from sitting all day', detail: 'Tight hips, hamstrings and upper back after desk work',
@@ -131,8 +175,16 @@ export const POSTURE_GOALS: PostureGoal[] = [
 
 export const POSTURE_GOAL_BY_ID = Object.fromEntries(POSTURE_GOALS.map((g) => [g.id, g])) as Record<PostureGoalId, PostureGoal>
 
-/** What stretching, yoga and balance days do, with the evidence. */
-export const DAY_TYPE_CLAIMS: Record<'stretch' | 'yoga' | 'balance', Claim[]> = {
+/** What stretching, yoga, balance, cardio and HIIT days do, with the evidence. */
+export const DAY_TYPE_CLAIMS: Record<'stretch' | 'yoga' | 'balance' | 'cardio' | 'hiit', Claim[]> = {
+  cardio: [
+    { text: 'Adults are advised to get 150–300 minutes of moderate aerobic activity a week, or 75–150 minutes of vigorous activity.', evidence: 'strong', sources: ['who_activity'] },
+    { text: 'In over 120,000 adults given treadmill tests, higher fitness went with lower death rates at every level, with no upper limit seen.', evidence: 'moderate', sources: ['mandsager_fitness'] },
+  ],
+  hiit: [
+    { text: 'Four 4-minute hard intervals with 3 minutes of easy recovery raised VO2max more than steady moderate training of the same total work.', evidence: 'moderate', sources: ['helgerud_hiit'] },
+    { text: 'In people with lifestyle-related heart and metabolic disease, interval training raised fitness about twice as much as moderate continuous training.', evidence: 'strong', sources: ['weston_hiit'] },
+  ],
   stretch: [
     { text: 'Stretching regularly for several weeks clearly improves flexibility; about 10 minutes per muscle group a week captured most of the gain, and comfortable stretches worked about as well as intense ones.', evidence: 'strong', sources: ['konrad_stretch', 'ingram_dose'] },
     { text: 'Stretching didn’t reduce sports injuries or next-day soreness in pooled trials; strength training does more for injuries.', evidence: 'strong', sources: ['lauersen', 'herbert_doms'] },

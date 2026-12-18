@@ -3,6 +3,7 @@ import { LIMITATIONS, type LimitationId } from '../data/limitations'
 import { DAY_PART_LABEL, EXTRA_DAYS, LAYOUTS, REGIONS, VTAPER, type Access, type DayPart, type Experience, type ExtraDay, type Layout, type Muscle, type Region, type TrainingGoal } from '../data/training'
 import { POSTURE_GOALS, type PostureGoalId } from '../data/mobility'
 import type { DayEdit, TrainingAddOn, TrainingPlace } from '../types'
+import { parseCustomProgram } from './customProgram'
 import type {
   Activity, AppState, BodyCheckIn, ConditionId, DayPlan, DietId, Equipment, ExportTarget, Goal, LabelFacts, LabelKey,
   LiftEntry, LoggedSet, MealSlot, MenopauseStage, PantryItem, PlanEntry, Product, Sex, SleepEntry, Store, WeightUnit,
@@ -249,8 +250,10 @@ function fitness(v: unknown, base: AppState['fitness']): AppState['fitness'] {
     ...(Array.isArray(f.stretchRegions) ? { stretchRegions: enums(f.stretchRegions, REGION_IDS) } : {}),
     ...(Array.isArray(f.postureGoals) ? { postureGoals: enums(f.postureGoals, POSTURE_IDS) }
       : Array.isArray(f.addOns) && f.addOns.includes('posture') ? { postureGoals: [...OLD_POSTURE] } : {}),
+    ...(Array.isArray(f.postureCorrective) ? { postureCorrective: enums(f.postureCorrective, POSTURE_IDS) } : {}),
     ...(optNum(f.extraMin, 5, 60) !== undefined ? { extraMin: optNum(f.extraMin, 5, 60) } : {}),
     ...(isObj(f.dayEdits) ? { dayEdits: dayEdits(f.dayEdits) } : {}),
+    ...(() => { const c = parseCustomProgram(f.customProgram); return c ? { customProgram: c } : {} })(),
   }
 }
 

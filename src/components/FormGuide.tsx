@@ -1,3 +1,4 @@
+import { exerciseFor } from '../lib/customProgram'
 import { DIAGRAMS, DRILL_DIAGRAMS } from '../data/diagrams'
 import { FORM, FORM_RULES, STRETCHES, type FormEvidence, type FormRule, type Stretch } from '../data/form'
 import { useMemo, useState } from 'react'
@@ -57,7 +58,20 @@ export function FormSheet({ id, careful, onClose, log }: {
 }) {
   const ex = EXERCISE_BY_ID[id]
   const g = FORM[id]
-  if (!ex || !g) return null
+  if (!ex || !g) {
+    // An exercise from a private program file: no guide, just its cue, the timer and logging.
+    const own = log && exerciseFor(id, log.state.fitness.customProgram?.data)
+    if (!own) return null
+    return (
+      <Sheet title={own.name} onClose={onClose}>
+        <div className="form-guide">
+          <RestBar rest={log.dose?.rest} />
+          <LiftLog exercise={own} dose={log.dose} state={log.state} update={log.update} onLogged={onClose} />
+          {own.cue && <p className="muted small form-cue">{own.cue}</p>}
+        </div>
+      </Sheet>
+    )
+  }
   const lift = isLift(ex)
   return (
     <Sheet title={ex.name} onClose={onClose}>

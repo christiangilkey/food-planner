@@ -124,6 +124,14 @@ function holdComparison(from: Exercise, to: Exercise): SwapComparison {
     if (to.hold !== from.hold && to.hold) points.push({ tone: 'info', text: `The dose changes to ${to.hold}.` })
     return { summary: 'Any balance drill trains balance; doing some regularly matters more than which one. What changes is how hard it is and what it asks of you.', claim: BALANCE_ANY, points }
   }
+  if (kb === 'cardio' || ka === 'cardio') {
+    const impact = (e: Exercise) => !!e.stress?.includes('impact')
+    if (impact(to) && !impact(from)) points.push({ tone: 'info', text: 'Involves jumping or running, which loads your joints and bones more.' })
+    if (!impact(to) && impact(from)) points.push({ tone: 'gain', text: 'No jumping, so it’s easier on your joints.' })
+    points.push(...stressPoints(from, to))
+    if (to.hold && to.hold !== from.hold) points.push({ tone: 'info', text: `The dose changes to ${to.hold}.` })
+    return { summary: 'Any cardio that raises your breathing builds fitness; how much and how hard matter more than which kind.', points }
+  }
   const ra = from.regions ?? []
   const rb = to.regions ?? []
   const more = rb.filter((r) => !ra.includes(r)).map((r) => REGION_LABEL[r].toLowerCase())
@@ -146,7 +154,7 @@ export function compareExercises(from: Exercise, to: Exercise): SwapComparison {
 }
 
 const STYLE_LABEL: Record<Style, string> = { machine: 'Machine', cable: 'Cable', free: 'Free weights', suspension: 'Suspension straps', band: 'Band', bodyweight: 'Body weight' }
-const KIND_LABEL = { mobility: 'Stretch', yoga: 'Yoga pose', balance: 'Balance drill', bone: 'Bone loading', strength: '' } as const
+const KIND_LABEL = { mobility: 'Stretch', yoga: 'Yoga pose', balance: 'Balance drill', bone: 'Bone loading', cardio: 'Cardio', strength: '' } as const
 /** "Compound · Free weights" or "Yoga pose · 5 breaths each side". */
 export const swapTag = (e: Exercise) => (isLift(e) ? `${e.compound ? 'Compound' : 'Isolation'} · ${STYLE_LABEL[styleOf(e)]}` : `${KIND_LABEL[kindOf(e)]}${e.hold ? ` · ${e.hold}` : ''}`)
 

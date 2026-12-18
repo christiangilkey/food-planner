@@ -88,7 +88,7 @@ function layoutText(f: FitnessSettings, week: DayPart[][]): { name: string; why:
 }
 
 /** Hard sets per muscle per week. Priorities get more; the rest get enough to keep growing (Bickel 2011). */
-function weeklyTargets(f: FitnessSettings): Record<Muscle, number> {
+export function weeklyTargets(f: FitnessSettings): Record<Muscle, number> {
   const table: Record<TrainingGoal, { priority: number[]; other: number[] }> = {
     hypertrophy: { priority: [12, 16, 20], other: [8, 10, 12] },
     recomp: { priority: [12, 14, 18], other: [8, 10, 10] },
@@ -127,7 +127,7 @@ export interface PlannedExercise {
 
 /** A stretch, yoga or balance part of a day, or a short cool-down after lifting. */
 export interface Block {
-  kind: ExtraDay | 'cooldown' | 'bone'
+  kind: ExtraDay | 'cooldown' | 'bone' | 'warmup'
   title: string
   minutes: number
   items: PlannedExercise[]
@@ -168,7 +168,7 @@ export interface Program {
 const SET_MIN = { compound: 3, isolation: 2 } // minutes per working set including rest (app convention)
 const WARMUP_MIN = 8
 /** Minutes per stretch, pose or balance drill, both sides (app convention). */
-const ITEM_MIN: Record<ExerciseKind, number> = { strength: 3, mobility: 3, yoga: 2, balance: 3, bone: 3 }
+const ITEM_MIN: Record<ExerciseKind, number> = { strength: 3, mobility: 3, yoga: 2, balance: 3, bone: 3, cardio: 10 }
 export const DEFAULT_EXTRA_MIN = 15
 
 const isPregnant = (p: Profile) => p.meds.pregnant
@@ -259,6 +259,7 @@ export function alternativesFor(e: Exercise, f: FitnessSettings, p: Profile): Ex
   if (k === 'balance') {
     return pool.filter((x) => kindOf(x) === 'balance' || (!isLift(x) && x.stress?.includes('balance')))
   }
+  if (k === 'cardio') return pool.filter((x) => kindOf(x) === 'cardio')
   return pool
     .filter((x) => (kindOf(x) === 'mobility' || kindOf(x) === 'yoga') && regionOverlap(x, e) > 0)
     .sort((a, b) => regionOverlap(b, e) - regionOverlap(a, e) || Number(kindOf(b) === k) - Number(kindOf(a) === k) || a.name.localeCompare(b.name))
@@ -267,7 +268,7 @@ export function alternativesFor(e: Exercise, f: FitnessSettings, p: Profile): Ex
 /** Everything you could add to a day, by kind, leaving out what's already on it. */
 export function addableFor(s: Session, f: FitnessSettings, p: Profile): Record<ExerciseKind, Exercise[]> {
   const on = new Set([...s.exercises, ...s.blocks.flatMap((b) => b.items)].map((x) => x.exercise.id))
-  const out: Record<ExerciseKind, Exercise[]> = { strength: [], mobility: [], yoga: [], balance: [], bone: [] }
+  const out: Record<ExerciseKind, Exercise[]> = { strength: [], mobility: [], yoga: [], balance: [], bone: [], cardio: [] }
   for (const e of usableExercises(f, p)) if (!on.has(e.id)) out[kindOf(e)].push(e)
   out.strength.sort((a, b) => MUSCLES.findIndex((m) => m.id === a.primary[0]) - MUSCLES.findIndex((m) => m.id === b.primary[0]) || a.name.localeCompare(b.name))
   return out
@@ -389,6 +390,35 @@ export function buildProgram(f: FitnessSettings, p: Profile): Program {
       }
       return { kind, title: 'Yoga', minutes: blockMinutes(items), items }
     }
+    if (kind === 'cardio' || kind === 'hiit') {
+      const moves = usableAll.filter((e) => kindOf(e) === 'cardio')
+      const heart = limits.some((l) => l.id === 'heart')
+      const steadyIds = ['brisk_walk', 'stair_climb', 'jog']
+      const pickFirst = (ids: string[]) => ids.map((id) => moves.find((e) => e.id === id)).find(Boolean) ?? moves[0]
+      if (!moves.length) return { kind, title: kind === 'hiit' ? 'HIIT' : 'Cardio', minutes: 0, items: [] }
+      const total = Math.max(20, extraMin)
+      if (kind === 'cardio' || heart) {
+        // Steady cardio takes turns across the week among what fits you.
+        const steady = moves.filter((e) => steadyIds.includes(e.id))
+        const main = steady.length ? steady[occ % steady.length] : moves[0]
+        const items = [holdLine(main, {
+          hold: `${total}–${total + 10} min`, reps: `${total}–${total + 10} min`,
+          note: heart && kind === 'hiit'
+            ? 'With a heart condition, keep to a steady pace you can talk at; ask your doctor before doing hard intervals.'
+            : 'A pace where you can talk but not sing.',
+        })]
+        return { kind, title: kind === 'hiit' ? 'Cardio (steady)' : 'Cardio', minutes: total, items }
+      }
+      // 4 × 4 min hard, 3 min easy between (Helgerud 2007), with a warm-up and cool-down.
+      const easy = pickFirst(['brisk_walk', 'march_in_place'])
+      const hard = pickFirst(['jog', 'high_knees', 'stair_climb', 'march_in_place'])
+      const items = [
+        holdLine(easy, { hold: '5 min easy', reps: '5 min easy', note: 'Warm-up: start slow and build up.' }),
+        holdLine(hard, { sets: 4, hold: '4 min hard, 3 min easy', reps: '4 min hard, 3 min easy', note: 'Hard means you can only say a few words. Recover by walking or marching easily.' }),
+        holdLine(easy, { hold: '5 min easy', reps: '5 min easy', note: 'Cool-down.' }),
+      ]
+      return { kind, title: 'HIIT', minutes: 38, items }
+    }
     const n = Math.max(3, Math.floor(extraMin / ITEM_MIN.balance))
     const drills = usableAll.filter((e) => kindOf(e) === 'balance')
     // New lifters and anyone with balance problems start with the easiest drills; others rotate.
@@ -493,10 +523,15 @@ export function buildProgram(f: FitnessSettings, p: Profile): Program {
   }
 
   // Posture goals: their strength work goes with the lifting, their drills into a stretch part of the day.
-  for (const g of posture) for (const w of g.strengthen) {
+  // A goal switched to its corrective program gets the fuller list on up to three lifting days, as in the trials.
+  const corrective = new Set(f.postureCorrective ?? [])
+  const firstThree = (liftSessions.length ? liftSessions : sessions).slice(0, 3)
+  for (const g of posture) {
+    const full = g.corrective && corrective.has(g.id)
+    for (const w of full ? g.corrective!.strengthen : g.strengthen) {
     const e = w.options.map((id) => EXERCISE_BY_ID[id]).find(fits)
     if (!e) continue
-    for (const s of firstTwo) {
+    for (const s of full ? firstThree : firstTwo) {
       const all = [...s.exercises, ...s.blocks.flatMap((b) => b.items)]
       if (all.some((x) => x.exercise.id === e.id)) continue
       const note = `For ${g.label.replace(/ \(.*\)$/, '').toLowerCase()}: ${w.note}`
@@ -507,6 +542,7 @@ export function buildProgram(f: FitnessSettings, p: Profile): Program {
           ?? (s.blocks[s.blocks.push({ kind: 'cooldown', title: 'Posture work', minutes: 0, items: [] }) - 1])
         block.items.push(holdLine(e, { reps: `${w.sets} × ${w.reps}`, hold: `${w.sets} × ${w.reps}`, note }))
       }
+    }
     }
   }
 
@@ -551,7 +587,7 @@ export function buildProgram(f: FitnessSettings, p: Profile): Program {
       if (isLift(e)) {
         s.exercises.push({ exercise: e, sets: e.compound ? 3 : 2, for: e.primary[0], added: true, ...prescription(e, f, e.compound ? minRir : 0, false) })
       } else {
-        const kind: Block['kind'] = kindOf(e) === 'yoga' ? 'yoga' : kindOf(e) === 'balance' ? 'balance' : kindOf(e) === 'bone' ? 'bone' : 'stretch'
+        const kind: Block['kind'] = kindOf(e) === 'yoga' ? 'yoga' : kindOf(e) === 'balance' ? 'balance' : kindOf(e) === 'bone' ? 'bone' : kindOf(e) === 'cardio' ? 'cardio' : 'stretch'
         const block = s.blocks.find((b) => b.kind === kind) ?? s.blocks.find((b) => b.kind === 'cooldown')
           ?? (s.blocks[s.blocks.push({ kind, title: 'Added by you', minutes: 0, items: [] }) - 1])
         block.items.push(holdLine(e, { added: true }))
@@ -578,7 +614,7 @@ export function buildProgram(f: FitnessSettings, p: Profile): Program {
       s.exercises.splice(s.exercises.indexOf(drop), 1)
       trimmed = true
     }
-    for (const b of s.blocks) b.minutes = blockMinutes(b.items)
+    for (const b of s.blocks) if (b.kind !== 'cardio' && b.kind !== 'hiit') b.minutes = blockMinutes(b.items)
     s.minutes = (s.exercises.length ? minutesOf(s.exercises) : 0) + s.blocks.reduce((m, b) => m + b.minutes, 0)
   }
 

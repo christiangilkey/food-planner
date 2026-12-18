@@ -408,6 +408,19 @@ describe('custom weeks, stretch, yoga and balance', () => {
     expect(prog.focus).toEqual(expect.arrayContaining(['hip_flexors', 'quads', 'neck', 'chest']))
   })
 
+  it('a corrective posture program adds the fuller list to three lifting days', () => {
+    const ids = (s: ReturnType<typeof buildProgram>['sessions'][number]) => [...s.exercises.map((x) => x.exercise.id), ...items(s)]
+    const backExt = (s: ReturnType<typeof buildProgram>['sessions'][number]) => ids(s).some((id) => id === 'back_ext' || id === 'superman')
+    const base = buildProgram(fit({ days: 4, access: 'gym', postureGoals: ['upper_back'] }), person())
+    const full = buildProgram(fit({ days: 4, access: 'gym', postureGoals: ['upper_back'], postureCorrective: ['upper_back'] }), person())
+    expect(base.sessions.filter(backExt).length).toBeLessThan(3)
+    expect(full.sessions.filter(backExt).length).toBe(3)
+    for (const s of full.sessions.slice(0, 3)) expect(ids(s)).toContain('wall_angel')
+    // Without the goal itself, the corrective switch does nothing.
+    const off = buildProgram(fit({ days: 4, access: 'gym', postureCorrective: ['upper_back'] }), person())
+    expect(off.sessions.filter(backExt).length).toBe(0)
+  })
+
   it('limitations and pregnancy shape the stretch, yoga and balance parts too', () => {
     const week: FitnessSettings['week'] = [['stretch'], ['yoga'], ['balance'], [], [], [], []]
     const floor = buildProgram(fit({ layout: 'custom', week, limitations: ['floor'] }), person())
@@ -427,6 +440,28 @@ describe('custom weeks, stretch, yoga and balance', () => {
       expect(x.exercise.supine, x.exercise.id).toBeFalsy()
       expect(x.exercise.stress ?? [], x.exercise.id).not.toContain('prone')
     }
+  })
+
+  it('builds cardio and HIIT days, and keeps HIIT steady with a heart condition', () => {
+    const week: FitnessSettings['week'] = [['cardio'], [], ['hiit'], [], ['cardio'], [], []]
+    const prog = buildProgram(fit({ layout: 'custom', week }), person())
+    const cardio = prog.sessions.flatMap((s) => s.blocks).filter((b) => b.kind === 'cardio')
+    expect(cardio).toHaveLength(2)
+    for (const b of cardio) {
+      expect(b.minutes).toBeGreaterThanOrEqual(20)
+      expect(b.items.every((x) => x.exercise.kind === 'cardio')).toBe(true)
+    }
+    // Steady days take turns between moves.
+    expect(cardio[0].items[0].exercise.id).not.toBe(cardio[1].items[0].exercise.id)
+    const hiit = prog.sessions.flatMap((s) => s.blocks).find((b) => b.kind === 'hiit')!
+    expect(hiit.title).toBe('HIIT')
+    expect(hiit.minutes).toBe(38)
+    expect(hiit.items[1].sets).toBe(4)
+    const heart = buildProgram(fit({ layout: 'custom', week, limitations: ['heart'] }), person())
+    const safe = heart.sessions.flatMap((s) => s.blocks).find((b) => b.kind === 'hiit')!
+    expect(safe.title).toBe('Cardio (steady)')
+    expect(safe.items).toHaveLength(1)
+    expect(safe.items[0].note).toMatch(/doctor/)
   })
 
   it('applies your changes to single days', () => {

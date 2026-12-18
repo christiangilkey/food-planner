@@ -29,7 +29,7 @@ export const EXPERIENCE: { id: Experience; label: string; detail: string }[] = [
 /** A lifting day type. */
 export type LiftDay = 'full' | 'upper' | 'lower' | 'push' | 'pull' | 'legs'
 /** A non-lifting day type; it can stand alone or be added to a lifting day. */
-export type ExtraDay = 'stretch' | 'yoga' | 'balance'
+export type ExtraDay = 'stretch' | 'yoga' | 'balance' | 'cardio' | 'hiit'
 export type DayPart = LiftDay | ExtraDay
 
 export const LIFT_DAYS: { id: LiftDay; label: string; detail: string }[] = [
@@ -44,6 +44,8 @@ export const EXTRA_DAYS: { id: ExtraDay; label: string; detail: string }[] = [
   { id: 'stretch', label: 'Stretch', detail: 'Stretches for the regions you pick' },
   { id: 'yoga', label: 'Yoga', detail: 'A gentle flow of poses' },
   { id: 'balance', label: 'Balance', detail: 'Steadiness drills, near a counter' },
+  { id: 'cardio', label: 'Cardio', detail: 'Steady walking, stairs or jogging' },
+  { id: 'hiit', label: 'HIIT', detail: 'Short hard intervals with easy recovery' },
 ]
 export const isLiftDay = (p: DayPart): p is LiftDay => LIFT_DAYS.some((d) => d.id === p)
 export const DAY_PART_LABEL = Object.fromEntries([...LIFT_DAYS, ...EXTRA_DAYS].map((d) => [d.id, d.label])) as Record<DayPart, string>
@@ -55,7 +57,7 @@ export const LAYOUTS: { id: Layout; label: string; detail: string }[] = [
   { id: 'full', label: 'Full body', detail: 'Everything, every session' },
   { id: 'upper_lower', label: 'Upper / lower', detail: 'Alternate upper-body and lower-body days' },
   { id: 'ppl', label: 'Push / pull / legs', detail: 'Pushing, pulling and leg days in turn' },
-  { id: 'custom', label: 'My own days', detail: 'Choose what each day holds, and mix in stretch, yoga or balance' },
+  { id: 'custom', label: 'My own days', detail: 'Choose what each day holds, and mix in stretch, yoga, balance or cardio' },
 ]
 
 /** The evidence behind how programs are built. Shown on the Train tab. */
