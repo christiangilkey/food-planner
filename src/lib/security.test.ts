@@ -183,7 +183,7 @@ describe('the Content Security Policy', () => {
   it('names only services the Privacy Policy describes', () => {
     const policy = JSON.stringify(PRIVACY)
     const hosts = Object.values(CSP).flat().filter((v) => v.startsWith('https://')).map((v) => new URL(v).hostname)
-    const company: Record<string, string> = { 'api.anthropic.com': 'Anthropic', 'world.openfoodfacts.org': 'Open Food Facts', 'tasks.googleapis.com': 'Google', 'accounts.google.com': 'Google' }
+    const company: Record<string, string> = { 'api.anthropic.com': 'Anthropic', 'world.openfoodfacts.org': 'Open Food Facts', 'tasks.googleapis.com': 'Google', 'accounts.google.com': 'Google', 'www.googleapis.com': 'Google Drive' }
     for (const h of hosts) {
       expect(company[h], `${h} must be described in the Privacy Policy and listed here`).toBeDefined()
       expect(policy).toContain(company[h])

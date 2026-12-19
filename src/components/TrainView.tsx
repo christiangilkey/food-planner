@@ -14,7 +14,8 @@ import type { BodyCheckIn, FitnessSettings, LiftEntry, Profile, TrainingAddOn, W
 import type { Drill } from '../data/training'
 import { DrillSheet, FormSheet, LiftingRules, RuleLine, SwapChooser } from './FormGuide'
 import { swapTag } from '../lib/compare'
-import { WorkoutTimer } from './WorkoutTimer'
+import { IntervalTimer, WorkoutTimer } from './WorkoutTimer'
+import { fmtPace, fmtTime, paces, parseTime, predictions, RUN_GOAL_LABEL, RUN_GOALS, RUN_LEVEL_LABEL, RUN_LEVELS, runOf } from '../lib/running'
 import { AngleText } from './Angle'
 import { WeekMap } from './MuscleMaps'
 import { analyzeWeek, flagsFor, loadContext, weekBalance, worst, type DayLoad } from '../lib/muscleLoad'
@@ -286,7 +287,7 @@ function StrainDot({ day }: { day?: DayLoad }) {
 
 function SessionCard({ s, load, live, careful, state, update, open, onToggle }: ViewProps & { s: Session; load?: DayLoad; live: boolean; careful: boolean; open: boolean; onToggle: () => void }) {
   const items = itemsOf(s)
-  const names = items.map((x) => x.exercise.name)
+  const names = items.map((x) => x.label ?? x.exercise.name)
   const date = today()
   const done = live ? items.filter((x) => loggedOn(state.liftLog, x.exercise.id, date)).length : 0
   return (
@@ -328,14 +329,15 @@ function LiftList({ s, load, live, careful, state, update }: ViewProps & { s: Se
     const level = worst(strain)
     return (
       // The whole row opens the guide; the name button carries keyboard focus and the label.
-      <li key={x.exercise.id} className={`lift-tap ${done ? 'done' : ''} ${level ? `strain-${level}` : ''}`} onClick={() => setGuide(x)}>
+      <li key={`${x.exercise.id}-${x.label ?? ''}`} className={`lift-tap ${done ? 'done' : ''} ${level ? `strain-${level}` : ''}`} onClick={() => setGuide(x)}>
         <div className="row-between">
-          <button type="button" className="lift-name" aria-label={`${done ? 'Done: ' : ''}How to do ${x.exercise.name}`}>
+          <button type="button" className="lift-name" aria-label={`${done ? 'Done: ' : ''}How to do ${x.label ?? x.exercise.name}`}>
             {done && <span className="done-mark" aria-hidden><Icon name="check" size={14} /></span>}
-            <strong>{x.exercise.name}</strong> <Icon name="info" size={15} />
+            <strong>{x.label ?? x.exercise.name}</strong> <Icon name="info" size={15} />
           </button>
-          <span className="lift-dose">{lift ? `${x.sets} × ${x.reps}` : x.hold}</span>
+          {!x.label && <span className="lift-dose">{lift ? `${x.sets} × ${x.reps}` : x.hold}</span>}
         </div>
+        {x.label && <span className="lift-dose run-dose">{x.hold}</span>}
         <span className="lift-row-line">
           <span className="muted small">
             {lift
@@ -351,6 +353,7 @@ function LiftList({ s, load, live, careful, state, update }: ViewProps & { s: Se
           <span className="small strain-line"><Icon name="alert" size={14} /> {strain[0].text}{strain.length > 1 ? ` (+${strain.length - 1} more, see the body map)` : ''}</span>
         )}
         {x.note && <span className="small lift-cue"><AngleText>{x.note}</AngleText></span>}
+        {x.interval && <IntervalTimer spec={x.interval} itemKey={`${date}-${s.name}-${x.label ?? x.exercise.id}`} />}
         {(x.added || x.swappedFrom || adapted) && (
           <span className="lift-row-foot">
             {adapted && <span className="tag small"><Icon name="shield" size={12} /> Adjusted for you</span>}
@@ -483,7 +486,72 @@ function WeekSetup({ f, setFit }: { f: FitnessSettings; setFit: (patch: Partial<
           {EXTRA_MINUTES.map((m) => <option key={m} value={m}>{m} min</option>)}
         </select>
       </label>
+      {((f.extraDays?.cardio ?? 0) > 0 || (f.extraDays?.hiit ?? 0) > 0 || f.layout === 'custom') && <RunSetup f={f} setFit={setFit} />}
     </>
+  )
+}
+
+/** How fit you are at running, your current 5K and a race goal: sizes the Cardio and HIIT days. */
+function RunSetup({ f, setFit }: { f: FitnessSettings; setFit: (patch: Partial<FitnessSettings>) => void }) {
+  const run = runOf(f.run, f.experience, f.weightUnit)
+  const set = (patch: Partial<typeof run>) => setFit({ run: { ...run, ...patch } })
+  const [fiveK, setFiveK] = useState(run.fiveKSec ? fmtTime(run.fiveKSec) : '')
+  const [goalT, setGoalT] = useState(run.goalSec ? fmtTime(run.goalSec) : '')
+  const p = paces(run)
+  const pr = predictions(run)
+  const saveTime = (text: string, key: 'fiveKSec' | 'goalSec', min: number, max: number) => {
+    const sec = parseTime(text)
+    set({ [key]: sec && sec >= min && sec <= max ? sec : undefined })
+  }
+  return (
+    <section className="run-settings">
+      <h3>Running</h3>
+      <p className="muted small">Sizes your Cardio and HIIT days. Your 5K time sets the paces; leave it blank to go by feel.</p>
+      <label className="field">
+        <span>Where you are now</span>
+        <select value={run.level} onChange={(e) => set({ level: e.target.value as typeof run.level })}>
+          {RUN_LEVELS.map((l) => <option key={l} value={l}>{RUN_LEVEL_LABEL[l]}</option>)}
+        </select>
+      </label>
+      <div className="run-row">
+        <label className="field">
+          <span>Your 5K time now</span>
+          <input inputMode="numeric" placeholder="e.g. 28:30" value={fiveK} onChange={(e) => setFiveK(e.target.value)} onBlur={() => saveTime(fiveK, 'fiveKSec', 600, 3600)} />
+        </label>
+        <label className="field">
+          <span>Distance unit</span>
+          <select value={run.unit} onChange={(e) => set({ unit: e.target.value as 'mi' | 'km' })}>
+            <option value="mi">Miles</option>
+            <option value="km">Kilometres</option>
+          </select>
+        </label>
+      </div>
+      <div className="run-row">
+        <label className="field">
+          <span>Goal race</span>
+          <select value={run.goal ?? ''} onChange={(e) => set(e.target.value ? { goal: e.target.value as typeof run.goal } : { goal: undefined, goalSec: undefined })}>
+            <option value="">No race goal</option>
+            {RUN_GOALS.map((g) => <option key={g} value={g}>{RUN_GOAL_LABEL[g]}</option>)}
+          </select>
+        </label>
+        {run.goal && (
+          <label className="field">
+            <span>Goal time</span>
+            <input inputMode="numeric" placeholder="e.g. 55:00" value={goalT} onChange={(e) => setGoalT(e.target.value)} onBlur={() => saveTime(goalT, 'goalSec', 600, 28800)} />
+          </label>
+        )}
+      </div>
+      {(p || pr.goalFromFiveK || pr.fiveKNeeded) && (
+        <ul className="run-paces small">
+          {p && <li><strong>Easy</strong> {fmtPace(p.easy[0], run.unit)} to {fmtPace(p.easy[1], run.unit)}: you can talk in full sentences</li>}
+          {p && <li><strong>Tempo</strong> {fmtPace(p.threshold, run.unit)}: comfortably hard, a few words at a time</li>}
+          {p && <li><strong>Intervals</strong> {fmtPace(p.interval, run.unit)}: hard, a word or two</li>}
+          {p?.goal && <li><strong>Goal race pace</strong> {fmtPace(p.goal, run.unit)}</li>}
+          {run.goal && pr.goalFromFiveK && <li>Your 5K now predicts about <strong>{fmtTime(pr.goalFromFiveK)}</strong> for the {RUN_GOAL_LABEL[run.goal]}.</li>}
+          {run.goal && pr.fiveKNeeded && <li>Your goal time needs about a <strong>{fmtTime(pr.fiveKNeeded)}</strong> 5K.</li>}
+        </ul>
+      )}
+    </section>
   )
 }
 

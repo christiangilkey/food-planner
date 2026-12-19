@@ -21,6 +21,7 @@ export const CSP: Record<string, string[]> = {
     'https://api.anthropic.com', // AI suggestions, with the person's own key
     'https://world.openfoodfacts.org', // barcode lookups
     'https://tasks.googleapis.com', // Google Tasks export
+    'https://www.googleapis.com', // Google Drive sync and the signed-in email
     'https://accounts.google.com',
     // Onyx Calendar on the person's own computer, at the address they type (any port, any local
     // network address), so this can't be narrower than plain http and https.

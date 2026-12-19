@@ -430,6 +430,24 @@ export interface FitnessSettings {
   dayEdits?: Record<string, DayEdit>
   /** A private program loaded from a file on this phone; replaces the built week while set. */
   customProgram?: CustomProgram
+  /** Running fitness and goal; sets the cardio and HIIT sessions. */
+  run?: RunSettings
+}
+
+/** How much you run now: new (not running yet), some (can run 10–20 min), regular (runs most weeks), trained (races or runs 4+ days). */
+export type RunLevel = 'new' | 'some' | 'regular' | 'trained'
+export type RunGoal = '5k' | '10k' | 'half' | 'marathon'
+
+export interface RunSettings {
+  level: RunLevel
+  /** Your current best 5 km, in seconds; sets every training pace. */
+  fiveKSec?: number
+  /** A race distance to train for. */
+  goal?: RunGoal
+  /** The time you want for that distance, in seconds. */
+  goalSec?: number
+  /** Pace unit; missing means miles when weights are in pounds. */
+  unit?: 'mi' | 'km'
 }
 
 export interface DayEdit {

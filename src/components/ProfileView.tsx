@@ -1,3 +1,4 @@
+import { SyncCard } from './Sync'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Tab } from '../App'
 import { EQUIPMENT } from '../data/recipes'
@@ -296,7 +297,8 @@ function DataPage({ state, update }: Props) {
   }
   return (
     <>
-      <p className="muted pf-intro">Everything is stored only on this device. Make a backup to move it to another phone or browser. A backup holds your health information, so keep it somewhere private; it never includes your AI key or Onyx token.</p>
+      <SyncCard state={state} />
+      <p className="muted pf-intro">Without sync, everything is stored only on this device. A backup file is another way to move it to another phone or browser. A backup holds your health information, so keep it somewhere private; it never includes your AI key or Onyx token.</p>
       <section className="card stack tight">
         <button className="primary with-icon" onClick={download}><Icon name="download" size={16} /> {isNative ? 'Save backup' : 'Download backup'}</button>
         <button className="secondary" onClick={() => fileRef.current?.click()}>Restore backup</button>

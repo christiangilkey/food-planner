@@ -12,6 +12,7 @@ import { computeTargets, lbToKg } from './energy'
 import { servingTotals } from './nutrition'
 import { DAYS } from './plan-utils'
 import { formatTime, parseTime } from './schedule'
+import { cardioSession, hiitSession, runOf, type IntervalSpec, type RunPart } from './running'
 import { analyzeSleep } from './sleep'
 
 const DAY_MUSCLES: Record<LiftDay, Muscle[]> = {
@@ -123,6 +124,10 @@ export interface PlannedExercise {
   /** You added it to this day yourself. */
   added?: boolean
   note?: string
+  /** Shown instead of the exercise name, e.g. "Intervals: 4 × 4 min". */
+  label?: string
+  /** Interval reps for the lap/break timer. */
+  interval?: IntervalSpec
 }
 
 /** A stretch, yoga or balance part of a day, or a short cool-down after lifting. */
@@ -396,28 +401,31 @@ export function buildProgram(f: FitnessSettings, p: Profile): Program {
       const steadyIds = ['brisk_walk', 'stair_climb', 'jog']
       const pickFirst = (ids: string[]) => ids.map((id) => moves.find((e) => e.id === id)).find(Boolean) ?? moves[0]
       if (!moves.length) return { kind, title: kind === 'hiit' ? 'HIIT' : 'Cardio', minutes: 0, items: [] }
-      const total = Math.max(20, extraMin)
-      if (kind === 'cardio' || heart) {
-        // Steady cardio takes turns across the week among what fits you.
-        const steady = moves.filter((e) => steadyIds.includes(e.id))
-        const main = steady.length ? steady[occ % steady.length] : moves[0]
+      if (kind === 'hiit' && heart) {
+        const total = Math.max(20, extraMin)
+        const main = pickFirst(steadyIds)
         const items = [holdLine(main, {
           hold: `${total}–${total + 10} min`, reps: `${total}–${total + 10} min`,
-          note: heart && kind === 'hiit'
-            ? 'With a heart condition, keep to a steady pace you can talk at; ask your doctor before doing hard intervals.'
-            : 'A pace where you can talk but not sing.',
+          note: 'With a heart condition, keep to a steady pace you can talk at; ask your doctor before doing hard intervals.',
         })]
-        return { kind, title: kind === 'hiit' ? 'Cardio (steady)' : 'Cardio', minutes: total, items }
+        return { kind, title: 'Cardio (steady)', minutes: total, items }
       }
-      // 4 × 4 min hard, 3 min easy between (Helgerud 2007), with a warm-up and cool-down.
-      const easy = pickFirst(['brisk_walk', 'march_in_place'])
-      const hard = pickFirst(['jog', 'high_knees', 'stair_climb', 'march_in_place'])
-      const items = [
-        holdLine(easy, { hold: '5 min easy', reps: '5 min easy', note: 'Warm-up: start slow and build up.' }),
-        holdLine(hard, { sets: 4, hold: '4 min hard, 3 min easy', reps: '4 min hard, 3 min easy', note: 'Hard means you can only say a few words. Recover by walking or marching easily.' }),
-        holdLine(easy, { hold: '5 min easy', reps: '5 min easy', note: 'Cool-down.' }),
-      ]
-      return { kind, title: 'HIIT', minutes: 38, items }
+      // Sessions tailored to your running level, current 5K and goal (see lib/running.ts).
+      const run = runOf(f.run, f.experience, f.weightUnit)
+      const jog = moves.find((e) => e.id === 'jog')
+      const canRun = !!jog
+      const session = kind === 'hiit'
+        ? hiitSession(run, occ, { canRun })
+        : cardioSession(run, occ, { canRun, easyOnly: heart }, extraMin)
+      const exerciseFor = (move: RunPart['move']): Exercise =>
+        move === 'walk' ? pickFirst(['brisk_walk', 'march_in_place'])
+          : jog ?? (move === 'hard' ? pickFirst(['stair_climb', 'high_knees', 'march_in_place']) : pickFirst(['stair_climb', 'brisk_walk', 'march_in_place']))
+      const items = session.parts.map((part) => holdLine(exerciseFor(part.move), {
+        label: part.label, hold: part.dose, reps: part.dose, sets: 1,
+        ...(part.note ? { note: part.note } : {}),
+        ...(part.interval ? { interval: part.interval } : {}),
+      }))
+      return { kind, title: session.title, minutes: session.minutes, items }
     }
     const n = Math.max(3, Math.floor(extraMin / ITEM_MIN.balance))
     const drills = usableAll.filter((e) => kindOf(e) === 'balance')

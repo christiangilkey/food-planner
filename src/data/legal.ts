@@ -10,8 +10,8 @@
  */
 
 /** Change this when the Terms or Privacy Policy change in a way people should be told about. */
-export const LEGAL_VERSION = '2026-11-09'
-export const LEGAL_DATE = '9 November 2026'
+export const LEGAL_VERSION = '2026-12-18'
+export const LEGAL_DATE = '18 December 2026'
 
 /**
  * The business that provides the app, named in every document once it is chosen (a company keeps
@@ -55,7 +55,7 @@ export const PRIVACY: LegalDoc = {
         list: [
           'Everything you enter stays on your device. We have no accounts, no servers that store your data, no analytics, no ads, no tracking and no crash reports.',
           'We never sell or share your information, and we don’t build profiles of people or make automated decisions about them.',
-          'Optional features send data straight from your device to another company only when you use them: AI suggestions (Anthropic), barcode lookups (Open Food Facts) and the Google Tasks export (Google). Each is described below.',
+          'Optional features send data straight from your device to another company only when you use them: AI suggestions (Anthropic), barcode lookups (Open Food Facts), and Google Drive sync and the Google Tasks export (Google). Each is described below.',
           'You can download a backup of everything or erase everything at any time in Profile → Your data.',
         ],
       }],
@@ -96,6 +96,13 @@ export const PRIVACY: LegalDoc = {
       body: [
         'If you choose Export to Google Tasks, the app loads Google’s sign-in from accounts.google.com, you sign in with Google, and the app creates task lists in your own Google Tasks: meal names, ingredients and steps, your shopping list, prep-day cooking and, from Sleep, your wind-down routine and times.',
         'It uses an OAuth client ID from your own Google Cloud project and asks only for access to Google Tasks. The access lasts about an hour, isn’t stored and is used only to create those lists. Data goes straight from your device to Google; Google’s terms and privacy policy apply (https://policies.google.com/privacy). The app’s use of information received from Google APIs adheres to the Google API Services User Data Policy, including the Limited Use requirements.',
+      ],
+    },
+    {
+      heading: 'Google Drive sync (web app only, optional)',
+      body: [
+        'If you choose Sign in with Google, the app loads Google’s sign-in from accounts.google.com and saves a copy of your app data in your own Google Drive, in a hidden app folder only this app can see. That copy holds the same things as a backup file: your profile and health settings, pantry, prices, plans, logs and exercise notes. It never includes your AI key or your Onyx token, which stay on the device where you typed them.',
+        'The app asks only for that app folder and your email address (to show which account is signed in). It can’t see or change your other Drive files. When you change something, the app updates the copy a few seconds later; when you open the app on another device and sign in, it downloads the copy. The sign-in lasts about an hour and is kept on your device only so sync can continue; signing out removes it. The copy stays in your Drive until you delete it (Google Drive → Settings → Manage apps). Data goes straight between your device and Google; no server of ours is involved. Google’s terms and privacy policy apply (https://policies.google.com/privacy). The app’s use of information received from Google APIs adheres to the Google API Services User Data Policy, including the Limited Use requirements.',
       ],
     },
     {
@@ -188,7 +195,7 @@ export const TERMS: LegalDoc = {
     {
       heading: '6. Other services and your own keys',
       body: [
-        'Some optional features connect you to other companies: Anthropic (AI suggestions, with your own API key), Google (Google Tasks, with your own Google Cloud project) and Open Food Facts (barcode lookups). Their terms apply to your use of them, and any costs are between you and them. Keep your keys private.',
+        'Some optional features connect you to other companies: Anthropic (AI suggestions, with your own API key), Google (Drive sync and Google Tasks) and Open Food Facts (barcode lookups). Their terms apply to your use of them, and any costs are between you and them. Keep your keys private.',
         'We are not affiliated with, endorsed by or sponsored by Anthropic, Google, Open Food Facts, the USDA, the NIH or any other organisation the app names or links to.',
       ],
     },
@@ -272,7 +279,7 @@ export const STORAGE: LegalDoc = {
     {
       heading: 'Other companies',
       body: [
-        'Google sets its own cookies when you sign in for the Google Tasks export, and the research websites the app links to set their own when you visit them. Their policies apply.',
+        'Google sets its own cookies when you sign in for Drive sync or the Google Tasks export, and the research websites the app links to set their own when you visit them. Their policies apply.',
       ],
     },
     {

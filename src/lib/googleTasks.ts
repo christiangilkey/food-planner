@@ -154,7 +154,7 @@ export function toChecklistText(lists: TaskListDraft[]): string {
 
 // ── Google sign-in (Google Identity Services token flow) ────────────
 
-interface TokenResponse { access_token?: string; error?: string; error_description?: string }
+interface TokenResponse { access_token?: string; expires_in?: number | string; error?: string; error_description?: string }
 interface TokenClient { requestAccessToken: (o?: { prompt?: string }) => void }
 interface GoogleOAuth { accounts: { oauth2: { initTokenClient: (cfg: { client_id: string; scope: string; callback: (r: TokenResponse) => void; error_callback?: (e: { type: string; message?: string }) => void }) => TokenClient } } }
 
@@ -172,19 +172,28 @@ function loadGis(): Promise<void> {
   return gisLoading
 }
 
-/** Opens Google's consent popup and returns an access token for Google Tasks only. */
-export async function getTasksToken(clientId: string): Promise<string> {
+export interface GoogleToken { accessToken: string; expiresAt: number }
+
+/** Opens Google's consent popup and returns an access token for the given scopes. Call from a tap. */
+export async function getGoogleToken(clientId: string, scope: string, prompt = ''): Promise<GoogleToken> {
   await loadGis()
   const google = (window as unknown as { google: GoogleOAuth }).google
   return new Promise((resolve, reject) => {
     const client = google.accounts.oauth2.initTokenClient({
       client_id: clientId.trim(),
-      scope: SCOPE,
-      callback: (r) => (r.access_token ? resolve(r.access_token) : reject(new Error(r.error_description || r.error || 'Google sign-in failed.'))),
+      scope,
+      callback: (r) => (r.access_token
+        ? resolve({ accessToken: r.access_token, expiresAt: Date.now() + (Number(r.expires_in) || 3600) * 1000 })
+        : reject(new Error(r.error_description || r.error || 'Google sign-in failed.'))),
       error_callback: (e) => reject(new Error(e.type === 'popup_closed' ? 'The Google window was closed before finishing.' : e.message || 'Google sign-in failed.')),
     })
-    client.requestAccessToken({ prompt: '' })
+    client.requestAccessToken({ prompt })
   })
+}
+
+/** Opens Google's consent popup and returns an access token for Google Tasks only. */
+export async function getTasksToken(clientId: string): Promise<string> {
+  return (await getGoogleToken(clientId, SCOPE)).accessToken
 }
 
 async function call<T>(token: string, path: string, body: unknown): Promise<T> {

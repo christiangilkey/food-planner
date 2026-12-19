@@ -1,4 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
+import type { IntervalSpec } from './running'
 
 /**
  * The Train tab's rest timer and stopwatch. Times are stored as timestamps, so they keep counting
@@ -12,6 +13,31 @@ export interface TimerState {
   watch: { startedAt: number | null; base: number; laps: number[] }
   /** Rest timer: when it ends while running, ms left while paused, and the chosen length. */
   rest: { endsAt: number | null; left: number; total: number; done: boolean }
+  /** Interval timer for one HIIT or tempo block: "Start lap" runs a rep, "Start break" starts the rest. */
+  interval?: IntervalRun
+}
+
+export type IntervalPhase = 'idle' | 'work' | 'rest' | 'ready' | 'done'
+
+export interface IntervalRun {
+  /** Which exercise row it belongs to, so the timer shows under the right one. */
+  key: string
+  reps: number
+  sets: number
+  workSec?: number
+  workM?: number
+  restSec: number
+  setRestSec: number
+  phase: IntervalPhase
+  /** The rep and set being run (or next up), counted from 1. */
+  rep: number
+  set: number
+  startedAt: number | null
+  endsAt: number | null
+  /** Each finished rep's time in ms, in order. */
+  laps: number[]
+  /** Start the next rep by itself when a break ends. */
+  auto: boolean
 }
 
 const KEY = 'food-planner:timer'
@@ -104,14 +130,94 @@ export function restAdd(sec: number, now = Date.now()) {
 }
 export const restReset = () => set({ ...state, rest: { ...state.rest, endsAt: null, left: state.rest.total, done: false } })
 
-// ── Ending the rest: one alert, wherever you are in the app ──
+// ── Interval timer ──
+
+/** Get the interval timer ready for an exercise. Leaves one that's already running for it alone. */
+export function intervalSetup(spec: IntervalSpec, key: string) {
+  if (state.interval?.key === key) return
+  set({ ...state, interval: {
+    key, reps: spec.reps, sets: spec.sets ?? 1, workSec: spec.workSec, workM: spec.workM,
+    restSec: spec.restSec, setRestSec: spec.setRestSec ?? spec.restSec,
+    phase: 'idle', rep: 1, set: 1, startedAt: null, endsAt: null, laps: [], auto: true,
+  } })
+}
+
+/** "Start lap": run the next rep now. Tapped during a break, it cuts the break short. */
+export function lapStart(now = Date.now()) {
+  const iv = state.interval
+  if (!iv || iv.phase === 'work' || iv.phase === 'done') return
+  unlockSound()
+  set({ ...state, interval: { ...iv, phase: 'work', startedAt: now, endsAt: iv.workSec ? now + iv.workSec * 1000 : null } })
+}
+
+/** "Start break": finish this rep, save its time, and count down the rest. */
+export function breakStart(now = Date.now()) {
+  const iv = state.interval
+  if (!iv || iv.phase !== 'work' || iv.startedAt === null) return
+  const laps = [...iv.laps, Math.max(0, now - iv.startedAt)]
+  const lastRep = iv.rep >= iv.reps
+  if (lastRep && iv.set >= iv.sets) {
+    return set({ ...state, interval: { ...iv, laps, phase: 'done', startedAt: null, endsAt: null } })
+  }
+  const restSec = lastRep ? iv.setRestSec : iv.restSec
+  set({ ...state, interval: {
+    ...iv, laps, phase: 'rest', startedAt: now, endsAt: now + restSec * 1000,
+    rep: lastRep ? 1 : iv.rep + 1, set: lastRep ? iv.set + 1 : iv.set,
+  } })
+}
+
+export function intervalReset() {
+  const iv = state.interval
+  if (!iv) return
+  set({ ...state, interval: { ...iv, phase: 'idle', rep: 1, set: 1, startedAt: null, endsAt: null, laps: [] } })
+}
+export function intervalToggleAuto() {
+  const iv = state.interval
+  if (iv) set({ ...state, interval: { ...iv, auto: !iv.auto } })
+}
+export function intervalClose() {
+  const next = { ...state }
+  delete next.interval
+  set(next)
+}
+
+/** Total reps across all sets, and how many are done. */
+export const intervalCount = (iv: IntervalRun) => ({ total: iv.reps * iv.sets, done: iv.laps.length })
+
+/** ms shown on the big readout: counts down timed reps and breaks, counts up distance reps. */
+export function intervalShown(iv: IntervalRun, now: number): number {
+  if (iv.endsAt !== null) return Math.max(0, iv.endsAt - now)
+  if (iv.phase === 'work' && iv.startedAt !== null) return Math.max(0, now - iv.startedAt)
+  return 0
+}
+
+/** A timed rep or a break reached its end. No alert when it ended long ago (e.g. the page was reloaded). */
+function intervalTick(now: number) {
+  const iv = state.interval
+  if (!iv || iv.endsAt === null || now < iv.endsAt) return
+  const late = now - iv.endsAt > 2000
+  const at = iv.endsAt
+  if (iv.phase === 'work') {
+    breakStart(at)
+    if (!late) alertDone(state.interval?.phase === 'done' ? 3 : 2, 660)
+  } else if (iv.phase === 'rest') {
+    if (iv.auto) lapStart(at)
+    else set({ ...state, interval: { ...iv, phase: 'ready', startedAt: null, endsAt: null } })
+    if (!late) alertDone(3, 880)
+  }
+}
+
+// ── Ending a countdown: one alert, wherever you are in the app ──
 
 let endTimer: ReturnType<typeof setTimeout> | undefined
+let intervalTimer: ReturnType<typeof setTimeout> | undefined
 function watchForEnd() {
   clearTimeout(endTimer)
+  clearTimeout(intervalTimer)
   const r = state.rest
-  if (r.endsAt === null) return
-  endTimer = setTimeout(finishRest, Math.max(0, r.endsAt - Date.now()))
+  if (r.endsAt !== null) endTimer = setTimeout(finishRest, Math.max(0, r.endsAt - Date.now()))
+  const iv = state.interval
+  if (iv && iv.endsAt !== null) intervalTimer = setTimeout(() => intervalTick(Date.now()), Math.max(0, iv.endsAt - Date.now()))
 }
 function finishRest() {
   if (state.rest.endsAt === null) return
@@ -128,16 +234,16 @@ function unlockSound() {
     if (audio.state === 'suspended') void audio.resume()
   } catch { /* no sound available */ }
 }
-function alertDone() {
-  try { navigator.vibrate?.([200, 100, 200, 100, 400]) } catch { /* no vibration */ }
+function alertDone(beeps = 3, freq = 880) {
+  try { navigator.vibrate?.(beeps >= 3 ? [200, 100, 200, 100, 400] : [250, 100, 250]) } catch { /* no vibration */ }
   try {
     if (!audio) return
-    // Three short beeps.
-    for (let i = 0; i < 3; i++) {
+    // A few short beeps.
+    for (let i = 0; i < beeps; i++) {
       const t = audio.currentTime + i * 0.3
       const osc = audio.createOscillator()
       const gain = audio.createGain()
-      osc.frequency.value = 880
+      osc.frequency.value = freq
       gain.gain.setValueAtTime(0.0001, t)
       gain.gain.exponentialRampToValueAtTime(0.3, t + 0.02)
       gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.2)
@@ -153,7 +259,7 @@ function alertDone() {
 /** The timer state, re-rendering a few times a second while something is running. */
 export function useTimer() {
   const t = useSyncExternalStore(subscribe, getTimer)
-  const running = t.watch.startedAt !== null || t.rest.endsAt !== null
+  const running = t.watch.startedAt !== null || t.rest.endsAt !== null || t.interval?.phase === 'work' || t.interval?.phase === 'rest'
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     if (!running) return

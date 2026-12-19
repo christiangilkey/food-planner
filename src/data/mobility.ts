@@ -180,10 +180,14 @@ export const DAY_TYPE_CLAIMS: Record<'stretch' | 'yoga' | 'balance' | 'cardio' |
   cardio: [
     { text: 'Adults are advised to get 150–300 minutes of moderate aerobic activity a week, or 75–150 minutes of vigorous activity.', evidence: 'strong', sources: ['who_activity'] },
     { text: 'In over 120,000 adults given treadmill tests, higher fitness went with lower death rates at every level, with no upper limit seen.', evidence: 'moderate', sources: ['mandsager_fitness'] },
+    { text: 'Endurance athletes do about 80% of their training at an easy pace and the rest hard; in a 9-week trial, that mix raised VO2max and race performance more than mostly moderate or mostly threshold training.', evidence: 'moderate', sources: ['seiler_tid', 'stoggl_polarized'] },
+    { text: 'New runners who raised their weekly distance by more than 30% over two weeks got more overuse injuries than those who raised it by 10% or less.', evidence: 'limited', sources: ['nielsen_progression'] },
   ],
   hiit: [
     { text: 'Four 4-minute hard intervals with 3 minutes of easy recovery raised VO2max more than steady moderate training of the same total work.', evidence: 'moderate', sources: ['helgerud_hiit'] },
     { text: 'In people with lifestyle-related heart and metabolic disease, interval training raised fitness about twice as much as moderate continuous training.', evidence: 'strong', sources: ['weston_hiit'] },
+    { text: 'Across pooled trials, interval training raised VO2max more than steady training; intervals of 2 minutes or more, adding up to 15 minutes or more of hard work, gave the biggest gains.', evidence: 'strong', sources: ['milanovic_hit', 'wen_hiit', 'bacon_vo2'] },
+    { text: 'What drives the gain is time spent near your maximum; short bouts such as 30 seconds hard and 15–30 seconds easy, repeated, keep you there as long as or longer than long intervals.', evidence: 'moderate', sources: ['buchheit_hiit', 'billat_3030', 'ronnestad_short'] },
   ],
   stretch: [
     { text: 'Stretching regularly for several weeks clearly improves flexibility; about 10 minutes per muscle group a week captured most of the gain, and comfortable stretches worked about as well as intense ones.', evidence: 'strong', sources: ['konrad_stretch', 'ingram_dose'] },

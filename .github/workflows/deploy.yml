@@ -30,6 +30,9 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+        env:
+          # Google OAuth client ID for Drive sync (public, not a secret). Set it under Settings → Variables → Actions.
+          VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID }}
       - name: Push dist/ to gh-pages
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}

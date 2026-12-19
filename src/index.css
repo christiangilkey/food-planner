@@ -607,6 +607,7 @@ button:active:not(:disabled) { background-color: var(--quiet); }
 .lift-list li { display: flex; flex-direction: column; gap: 2px; padding: var(--s-12) 0; border-top: 1px solid var(--line); }
 .lift-list li:first-child { border-top: 0; }
 .lift-dose { font-weight: 700; white-space: nowrap; }
+.run-dose { display: block; white-space: normal; margin-top: 2px; }
 .lift-cue { color: var(--ink-2); }
 
 /* ── Navigation & Today redesign ────────────────── */
@@ -1057,6 +1058,27 @@ details.more.card-details > summary .icon-svg { color: var(--ink-2); }
 .workout-timer .segmented button { white-space: nowrap; }
 .seg-badge { margin-left: 6px; font-size: var(--t-12); font-weight: 600; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 
+/* ── Train: interval timer (HIIT and tempo reps) ── */
+.interval-open { margin-top: var(--s-4); align-self: flex-start; }
+.interval-timer { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-small); background: var(--surface); cursor: default; }
+.interval-timer.phase-work { border-color: var(--action); }
+.interval-timer.phase-rest { border-color: var(--earned); }
+.interval-label { font-size: var(--t-14); }
+.interval-readout { font-family: var(--serif); font-size: var(--t-48); font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.interval-timer.phase-rest .timer-bar span { background: var(--earned); }
+.interval-timer .timer-actions .secondary:not(.icon-only) { flex: 1; }
+.interval-timer .toggle-chip { display: inline-flex; align-items: center; padding: 6px 14px; border-radius: var(--r-pill); border: 1px solid var(--line); background: none; color: var(--ink); font-size: var(--t-12); font-weight: 600; min-height: 36px; }
+.interval-timer .toggle-chip.on { border-color: var(--action); background: var(--action-tint); color: var(--action); }
+.interval-done { margin: 0; text-align: center; font-size: var(--t-14); font-weight: 600; color: var(--earned); font-variant-numeric: tabular-nums; }
+.interval-foot { gap: 8px; }
+
+/* ── Train: running settings ── */
+.run-settings { display: grid; gap: 10px; }
+.run-settings .run-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.run-paces { list-style: none; margin: 0; padding: 0; font-size: var(--t-14); font-variant-numeric: tabular-nums; }
+.run-paces li { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; border-top: 1px solid var(--line); }
+.run-paces li:first-child { border-top: 0; }
+
 /* ── Train: logging sets ── */
 .lift-log { display: flex; flex-direction: column; gap: var(--s-8); padding: var(--s-12) 0; margin-bottom: 6px; border-top: 1px solid var(--line); }
 .lift-log h3 { margin: 0; }
@@ -1286,3 +1308,11 @@ details.more.card-details > summary .icon-svg { color: var(--ink-2); }
   -webkit-user-select: none;
   -webkit-touch-callout: none;
 }
+
+/* Google Drive sync */
+.sync-nudge {
+  display: block; width: calc(100% - 2 * var(--s-12)); margin: var(--s-8) var(--s-12) 0; padding: var(--s-8) var(--s-12);
+  border: 1px solid var(--line); background: var(--surface);
+  color: var(--ink); font-size: var(--t-14); text-align: left;
+}
+.sync-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }

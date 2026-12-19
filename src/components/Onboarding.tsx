@@ -1,3 +1,4 @@
+import { WelcomeSignIn } from './Sync'
 import { useEffect, useState, type ComponentType } from 'react'
 import { LEGAL_VERSION } from '../data/legal'
 import { DisclaimerAcknowledge } from './Disclaimer'
@@ -44,6 +45,7 @@ export function Onboarding(props: ViewProps) {
           <h1 className="wordmark big">Health Tracker</h1>
           <p className="muted">Meals that keep you full, fit your kitchen, your budget and your brain.</p>
         </div>
+        <WelcomeSignIn state={state} />
         <section className="card disclaimer-card">
           <h2>Please read first</h2>
           <DisclaimerAcknowledge buttonLabel="I understand, get started" onAccept={() => update((s) => ({ ...s, disclaimerAccepted: true, termsAccepted: LEGAL_VERSION }))} />

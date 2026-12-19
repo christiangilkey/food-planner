@@ -68,7 +68,7 @@ export function TermsGate({ first, onAccept }: { first: boolean; onAccept: () =>
         <p>{first ? 'Health Tracker now has Terms of Service and a Privacy Policy, so it’s clear what the app does with your information and what you’re agreeing to.' : `Our Terms of Service and Privacy Policy changed on ${LEGAL_DATE}.`}</p>
         <ul className="explain small">
           <li>Everything you enter still stays on your device. The developer never receives it.</li>
-          <li>Optional features (AI ideas, barcode lookups, Google Tasks) send only what each one needs, straight to that company, and only when you use them.</li>
+          <li>Optional features (AI ideas, barcode lookups, Google Drive sync, Google Tasks) send only what each one needs, straight to that company, and only when you use them.</li>
           <li>It’s general information, not medical advice.</li>
         </ul>
         <div className="add-row">

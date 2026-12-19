@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { clock, elapsed, getTimer, parseRest, remaining, restAdd, restReset, restStart, restToggle, watchLap, watchReset, watchToggle } from './timer'
+import { breakStart, clock, elapsed, getTimer, intervalClose, intervalCount, intervalReset, intervalSetup, intervalShown, lapStart, parseRest, remaining, restAdd, restReset, restStart, restToggle, watchLap, watchReset, watchToggle } from './timer'
 
 describe('timer helpers', () => {
   it('reads the low end of an exercise’s rest time', () => {
@@ -50,5 +50,47 @@ describe('rest timer', () => {
     expect(remaining(getTimer().rest, 120_000)).toBe(0)
     expect(remaining(getTimer().rest, -5_000)).toBe(60_000)
     restToggle(0)
+  })
+})
+
+describe('interval timer', () => {
+  beforeEach(() => { intervalClose() })
+  const spec = { reps: 2, workSec: 60, restSec: 30, restMode: 'jog' as const }
+
+  it('runs a lap, then a break, then the next lap, then finishes', () => {
+    intervalSetup(spec, 'a')
+    expect(getTimer().interval?.phase).toBe('idle')
+    lapStart(0)
+    expect(getTimer().interval).toMatchObject({ phase: 'work', endsAt: 60_000 })
+    expect(intervalShown(getTimer().interval!, 15_000)).toBe(45_000)
+    breakStart(58_000)
+    expect(getTimer().interval).toMatchObject({ phase: 'rest', rep: 2, endsAt: 88_000, laps: [58_000] })
+    lapStart(80_000) // cut the break short
+    breakStart(140_000)
+    expect(getTimer().interval).toMatchObject({ phase: 'done', laps: [58_000, 60_000] })
+    expect(intervalCount(getTimer().interval!)).toEqual({ total: 2, done: 2 })
+  })
+
+  it('counts distance reps up until you start the break', () => {
+    intervalSetup({ reps: 3, workM: 400, restSec: 90, restMode: 'jog' }, 'b')
+    lapStart(1_000)
+    expect(getTimer().interval?.endsAt).toBeNull()
+    expect(intervalShown(getTimer().interval!, 91_000)).toBe(90_000)
+  })
+
+  it('rests longer between sets', () => {
+    intervalSetup({ reps: 1, sets: 2, workSec: 30, restSec: 15, setRestSec: 180, restMode: 'stand' }, 'c')
+    lapStart(0)
+    breakStart(30_000)
+    expect(getTimer().interval).toMatchObject({ phase: 'rest', set: 2, rep: 1, endsAt: 210_000 })
+  })
+
+  it('keeps a running timer when set up again for the same exercise', () => {
+    intervalSetup(spec, 'd')
+    lapStart(0)
+    intervalSetup(spec, 'd')
+    expect(getTimer().interval?.phase).toBe('work')
+    intervalReset()
+    expect(getTimer().interval).toMatchObject({ phase: 'idle', laps: [] })
   })
 })

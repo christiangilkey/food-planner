@@ -17,6 +17,8 @@ import { ShopView } from './components/ShopView'
 import { TodayView } from './components/TodayView'
 import { TrainView } from './components/TrainView'
 import { useAppState } from './lib/store'
+import { bindSync, schedulePush, syncQuietly } from './lib/driveSync'
+import { SyncConflict, SyncNudge } from './components/Sync'
 import { useSwipe } from './lib/swipe'
 
 /** The five main tabs, plus Profile (opened from the header). */
@@ -62,13 +64,25 @@ export default function App() {
     return true
   }, [tab, goTo])
 
+  // Google Drive sync: give it the current state, check Drive on open and on return, save after changes.
+  const stateRef = useRef(state)
+  useEffect(() => { stateRef.current = state }, [state])
+  useEffect(() => {
+    bindSync(() => stateRef.current, (s) => update(() => s), !isNative)
+    syncQuietly()
+    const onShow = () => { if (document.visibilityState === 'visible') syncQuietly() }
+    document.addEventListener('visibilitychange', onShow)
+    return () => document.removeEventListener('visibilitychange', onShow)
+  }, [update])
+  useEffect(() => { schedulePush(state) }, [state])
+
   useSwipe(mainRef, dragX, onSwipe, state.setupDone)
   // Android Back: from any other tab, go to Today first (sheets and settings pages handle their own).
   useBackHandler(tab !== 'today', () => goTo('today'))
   // New page: start at the top and clear any finger offset.
   useEffect(() => { window.scrollTo(0, 0); dragX.set(0) }, [tab, section, dragX])
 
-  if (!state.setupDone) return <Onboarding state={state} update={update} />
+  if (!state.setupDone) return <><Onboarding state={state} update={update} /><SyncConflict state={state} /></>
   if (!state.disclaimerAccepted) return <DisclaimerGate onAccept={() => update((s) => ({ ...s, disclaimerAccepted: true, termsAccepted: LEGAL_VERSION }))} />
   if (state.termsAccepted !== LEGAL_VERSION) return <TermsGate first={!state.termsAccepted} onAccept={() => update((s) => ({ ...s, termsAccepted: LEGAL_VERSION }))} />
 
@@ -91,6 +105,8 @@ export default function App() {
               </button>
             </div>
           </header>
+          <SyncNudge />
+          <SyncConflict state={state} />
 
           <main className="content" ref={mainRef}>
             <motion.div style={{ x: dragX }}>

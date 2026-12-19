@@ -2,7 +2,7 @@ import { EQUIPMENT, EXERCISES, type EquipmentId } from '../data/exercises'
 import { LIMITATIONS, type LimitationId } from '../data/limitations'
 import { DAY_PART_LABEL, EXTRA_DAYS, LAYOUTS, REGIONS, VTAPER, type Access, type DayPart, type Experience, type ExtraDay, type Layout, type Muscle, type Region, type TrainingGoal } from '../data/training'
 import { POSTURE_GOALS, type PostureGoalId } from '../data/mobility'
-import type { DayEdit, TrainingAddOn, TrainingPlace } from '../types'
+import type { DayEdit, RunGoal, RunSettings, TrainingAddOn, TrainingPlace } from '../types'
 import { parseCustomProgram } from './customProgram'
 import type {
   Activity, AppState, BodyCheckIn, ConditionId, DayPlan, DietId, Equipment, ExportTarget, Goal, LabelFacts, LabelKey,
@@ -253,7 +253,24 @@ function fitness(v: unknown, base: AppState['fitness']): AppState['fitness'] {
     ...(Array.isArray(f.postureCorrective) ? { postureCorrective: enums(f.postureCorrective, POSTURE_IDS) } : {}),
     ...(optNum(f.extraMin, 5, 60) !== undefined ? { extraMin: optNum(f.extraMin, 5, 60) } : {}),
     ...(isObj(f.dayEdits) ? { dayEdits: dayEdits(f.dayEdits) } : {}),
+    ...(isObj(f.run) ? { run: runSettings(f.run) } : {}),
     ...(() => { const c = parseCustomProgram(f.customProgram); return c ? { customProgram: c } : {} })(),
+  }
+}
+
+const RUN_LEVELS = ['new', 'some', 'regular', 'trained'] as const
+const RUN_GOALS = ['5k', '10k', 'half', 'marathon'] as const
+
+function runSettings(r: Obj): RunSettings {
+  const fiveK = optNum(r.fiveKSec, 600, 3600)
+  const goalSec = optNum(r.goalSec, 600, 28800)
+  const goal = RUN_GOALS.includes(r.goal as RunGoal) ? (r.goal as RunGoal) : undefined
+  return {
+    level: oneOf(r.level, RUN_LEVELS, 'some'),
+    ...(fiveK !== undefined ? { fiveKSec: Math.round(fiveK) } : {}),
+    ...(goal ? { goal } : {}),
+    ...(goal && goalSec !== undefined ? { goalSec: Math.round(goalSec) } : {}),
+    ...(r.unit === 'mi' || r.unit === 'km' ? { unit: r.unit } : {}),
   }
 }
 

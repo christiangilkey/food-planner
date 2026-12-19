@@ -451,12 +451,14 @@ describe('custom weeks, stretch, yoga and balance', () => {
       expect(b.minutes).toBeGreaterThanOrEqual(20)
       expect(b.items.every((x) => x.exercise.kind === 'cardio')).toBe(true)
     }
-    // Steady days take turns between moves.
-    expect(cardio[0].items[0].exercise.id).not.toBe(cardio[1].items[0].exercise.id)
+    // Cardio days take turns between session types.
+    const labels = (b: (typeof cardio)[number]) => b.items.map((x) => x.label).join('|')
+    expect(labels(cardio[0])).not.toBe(labels(cardio[1]))
     const hiit = prog.sessions.flatMap((s) => s.blocks).find((b) => b.kind === 'hiit')!
     expect(hiit.title).toBe('HIIT')
-    expect(hiit.minutes).toBe(38)
-    expect(hiit.items[1].sets).toBe(4)
+    expect(hiit.items.map((x) => x.label)).toEqual([expect.stringMatching(/Warm-up/), expect.stringMatching(/Intervals/), expect.stringMatching(/Cool-down/)])
+    expect(hiit.items[1].interval?.reps).toBeGreaterThan(1)
+    expect(hiit.minutes).toBeGreaterThanOrEqual(30)
     const heart = buildProgram(fit({ layout: 'custom', week, limitations: ['heart'] }), person())
     const safe = heart.sessions.flatMap((s) => s.blocks).find((b) => b.kind === 'hiit')!
     expect(safe.title).toBe('Cardio (steady)')
