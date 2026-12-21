@@ -1290,6 +1290,7 @@ details.more.card-details > summary .icon-svg { color: var(--ink-2); }
 .day-cell.today .day-cell-name { color: var(--ink); font-weight: 700; }
 .day-cell.on { border-bottom-color: var(--action); background: var(--action-tint); }
 .day-picker-edit { display: flex; flex-direction: column; gap: 6px; }
+.stretch-focus { margin-top: var(--s-8); padding-top: var(--s-8); border-top: 1px solid var(--line); }
 .map-details-toggle { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; }
 .adjusted { display: flex; flex-direction: column; gap: 4px; }
 .adjusted ul { margin: 0; padding-left: 18px; }

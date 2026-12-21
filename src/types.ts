@@ -428,6 +428,8 @@ export interface FitnessSettings {
   extraMin?: number
   /** Changes to single days, keyed by weekday (0 = Monday): exercises added or taken out. */
   dayEdits?: Record<string, DayEdit>
+  /** What a day's stretch session concentrates on, keyed by weekday (0 = Monday); missing means your usual mix. */
+  stretchFocus?: Record<string, StretchFocus>
   /** A private program loaded from a file on this phone; replaces the built week while set. */
   customProgram?: CustomProgram
   /** Running fitness and goal; sets the cardio and HIIT sessions. */
@@ -448,6 +450,18 @@ export interface RunSettings {
   goalSec?: number
   /** Pace unit; missing means miles when weights are in pounds. */
   unit?: 'mi' | 'km'
+}
+
+/**
+ * One day's stretch focus. Any mix of the three; empty means your usual, balanced session.
+ * Stiff areas come first and get a second hold, then posture goals, then the muscles you trained.
+ */
+export interface StretchFocus {
+  /** Stretch what you lifted that day, or the day before on a day without lifting. */
+  workout?: boolean
+  goals?: PostureGoalId[]
+  /** Stiff spots to give extra attention today. */
+  regions?: Region[]
 }
 
 export interface DayEdit {

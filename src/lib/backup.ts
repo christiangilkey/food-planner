@@ -2,7 +2,7 @@ import { EQUIPMENT, EXERCISES, type EquipmentId } from '../data/exercises'
 import { LIMITATIONS, type LimitationId } from '../data/limitations'
 import { DAY_PART_LABEL, EXTRA_DAYS, LAYOUTS, REGIONS, VTAPER, type Access, type DayPart, type Experience, type ExtraDay, type Layout, type Muscle, type Region, type TrainingGoal } from '../data/training'
 import { POSTURE_GOALS, type PostureGoalId } from '../data/mobility'
-import type { DayEdit, RunGoal, RunSettings, TrainingAddOn, TrainingPlace } from '../types'
+import type { DayEdit, RunGoal, RunSettings, StretchFocus, TrainingAddOn, TrainingPlace } from '../types'
 import { parseCustomProgram } from './customProgram'
 import type {
   Activity, AppState, BodyCheckIn, ConditionId, DayPlan, DietId, Equipment, ExportTarget, Goal, LabelFacts, LabelKey,
@@ -253,6 +253,7 @@ function fitness(v: unknown, base: AppState['fitness']): AppState['fitness'] {
     ...(Array.isArray(f.postureCorrective) ? { postureCorrective: enums(f.postureCorrective, POSTURE_IDS) } : {}),
     ...(optNum(f.extraMin, 5, 60) !== undefined ? { extraMin: optNum(f.extraMin, 5, 60) } : {}),
     ...(isObj(f.dayEdits) ? { dayEdits: dayEdits(f.dayEdits) } : {}),
+    ...(isObj(f.stretchFocus) ? { stretchFocus: stretchFocus(f.stretchFocus) } : {}),
     ...(isObj(f.run) ? { run: runSettings(f.run) } : {}),
     ...(() => { const c = parseCustomProgram(f.customProgram); return c ? { customProgram: c } : {} })(),
   }
@@ -291,6 +292,24 @@ function dayEdits(v: Record<string, unknown>): Record<string, DayEdit> {
     const e = v[k]
     if (!isObj(e)) continue
     out[k] = { ...(Array.isArray(e.add) ? { add: known(e.add) } : {}), ...(Array.isArray(e.remove) ? { remove: known(e.remove) } : {}) }
+  }
+  return out
+}
+
+/** Each day's stretch focus: weekday keys 0–6, known goals and regions only. */
+function stretchFocus(v: Record<string, unknown>): Record<string, StretchFocus> {
+  const out: Record<string, StretchFocus> = {}
+  for (const k of ['0', '1', '2', '3', '4', '5', '6']) {
+    const e = v[k]
+    if (!isObj(e)) continue
+    const goals = Array.isArray(e.goals) ? enums(e.goals, POSTURE_IDS) : []
+    const regions = Array.isArray(e.regions) ? enums(e.regions, REGION_IDS) : []
+    const one: StretchFocus = {
+      ...(e.workout === true ? { workout: true } : {}),
+      ...(goals.length ? { goals } : {}),
+      ...(regions.length ? { regions } : {}),
+    }
+    if (Object.keys(one).length) out[k] = one
   }
   return out
 }

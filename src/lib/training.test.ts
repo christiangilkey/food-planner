@@ -3,7 +3,7 @@ import { SOURCES } from '../data/sources'
 import { ACCESS, canDo, EXERCISES, gearNames, gearOf, HEAD_INFO, HEADS, CHECKINS, CONDITION_TRAINING, FASCIA, FUEL, HORMONE_CUES, MOBILITY_MYTHS, MUSCLES, NOT_FOR_YOU, POSTURE, PRINCIPLES, TENDON, VTAPER, type Access, type Muscle } from '../data/training'
 import type { ConditionId, FitnessSettings, Profile } from '../types'
 import { computeTargets, lbToKg } from './energy'
-import { activityFor, alternativesFor, bodyTrend, buildProgram, fuelAdvice, usableExercises, whyNot } from './training'
+import { activityFor, alternativesFor, bodyTrend, buildProgram, fuelAdvice, stretchFocusPlan, usableExercises, whyNot } from './training'
 import { LIMITATIONS } from '../data/limitations'
 import { defaultState } from './store'
 
@@ -386,6 +386,45 @@ describe('custom weeks, stretch, yoga and balance', () => {
     const regions = block.items.slice(0, 2).flatMap((x) => x.exercise.regions ?? [])
     expect(regions).toEqual(expect.arrayContaining(['hip_flexors', 'calves']))
     expect(block.items.length).toBeGreaterThanOrEqual(4)
+  })
+
+  describe('what one stretch day focuses on', () => {
+    it('nothing picked keeps the usual, balanced session', () => {
+      expect(stretchFocusPlan(undefined, ['chest'], 5)).toEqual({ regions: [], title: 'Stretch' })
+      expect(stretchFocusPlan({}, ['chest'], 5)).toEqual({ regions: [], title: 'Stretch' })
+    })
+    it('a stiff spot comes first and gets a second hold when there is room', () => {
+      expect(stretchFocusPlan({ regions: ['shoulders'] }, [], 5).regions).toEqual(['shoulders', 'shoulders'])
+      // Three spots in a five-stretch session: one hold each, so none is left out.
+      expect(stretchFocusPlan({ regions: ['neck', 'calves', 'wrists'] }, [], 5).regions).toEqual(['neck', 'calves', 'wrists'])
+    })
+    it('posture goals add the areas they need stretched, after the stiff spots', () => {
+      const plan = stretchFocusPlan({ regions: ['chest'], goals: ['rounded_shoulders', 'pelvic_tilt'] }, [], 5)
+      expect(plan.regions).toEqual(['chest', 'chest', 'upper_back', 'hip_flexors', 'quads'])
+      expect(plan.title).toBe('Stretch · Chest, Rounded shoulders +1')
+    })
+    it('matching the workout stretches the muscles trained', () => {
+      const plan = stretchFocusPlan({ workout: true }, ['chest', 'back'], 5)
+      expect(plan.regions).toEqual(['chest', 'lats', 'upper_back'])
+      expect(plan.title).toBe('Stretch · after your workout')
+      // Nothing trained: nothing to match, so the usual session.
+      expect(stretchFocusPlan({ workout: true }, [], 5)).toEqual({ regions: [], title: 'Stretch' })
+    })
+    it('a stretch day shows its focus and starts with it', () => {
+      const prog = buildProgram(fit({ layout: 'ppl', days: 3, extraDays: { stretch: 1 }, extraMin: 15, stretchFocus: { 6: { regions: ['shoulders'], goals: ['pelvic_tilt'] } } }), person())
+      const block = prog.sessions.find((s) => s.weekday === 6)!.blocks.find((b) => b.kind === 'stretch')!
+      expect(block.title).toBe('Stretch · Back of the shoulders, Anterior pelvic tilt')
+      expect(block.items[0].exercise.regions).toContain('shoulders')
+      const all = block.items.flatMap((x) => x.exercise.regions ?? [])
+      expect(all).toEqual(expect.arrayContaining(['shoulders', 'hip_flexors']))
+    })
+    it('on a stretch-only day, matching the workout follows the day before', () => {
+      const week: FitnessSettings['week'] = [['legs'], ['stretch'], [], [], [], [], []]
+      const prog = buildProgram(fit({ layout: 'custom', week, extraMin: 15, stretchFocus: { 1: { workout: true } } }), person())
+      const block = prog.sessions.find((s) => s.weekday === 1)!.blocks[0]
+      expect(block.title).toBe('Stretch · after your workout')
+      expect(block.items.slice(0, 3).flatMap((x) => x.exercise.regions ?? [])).toEqual(expect.arrayContaining(['quads']))
+    })
   })
 
   it('without a stretch day, chosen regions become cool-down stretches after lifting', () => {

@@ -10,7 +10,7 @@ import { activePlace, adaptationsFor, addableFor, boneOn, bodyTrend, DEFAULT_EXT
 import { hasValue, inUnit, lastBefore, loggedOn, logKind, setText, today } from '../lib/lifts'
 import { DAYS } from '../lib/plan-utils'
 import { parseProgram, programFor } from '../lib/customProgram'
-import type { BodyCheckIn, FitnessSettings, LiftEntry, Profile, TrainingAddOn, WeightUnit } from '../types'
+import type { BodyCheckIn, FitnessSettings, LiftEntry, Profile, StretchFocus, TrainingAddOn, WeightUnit } from '../types'
 import type { Drill } from '../data/training'
 import { DrillSheet, FormSheet, LiftingRules, RuleLine, SwapChooser } from './FormGuide'
 import { swapTag } from '../lib/compare'
@@ -612,9 +612,53 @@ function DayPicker({ f, setFit, today }: { f: FitnessSettings; setFit: (patch: P
                 )
               })}
             </div>
+            {day.includes('stretch') && <StretchFocusPicker f={f} setFit={setFit} weekday={sel} lifts={day.some(isLiftDay)} />}
           </div>
         )}
     </section>
+  )
+}
+
+/**
+ * What one stretch day concentrates on: the muscles you trained, posture goals, or a stiff spot that needs
+ * extra time today. Any mix; nothing picked means your usual, balanced session.
+ */
+function StretchFocusPicker({ f, setFit, weekday, lifts }: { f: FitnessSettings; setFit: (patch: Partial<FitnessSettings>) => void; weekday: number; lifts: boolean }) {
+  const key = String(weekday)
+  const sf = f.stretchFocus?.[key] ?? {}
+  const save = (next: StretchFocus) => {
+    const clean: StretchFocus = {
+      ...(next.workout ? { workout: true } : {}),
+      ...(next.goals?.length ? { goals: next.goals } : {}),
+      ...(next.regions?.length ? { regions: next.regions } : {}),
+    }
+    const all = Object.fromEntries(Object.entries(f.stretchFocus ?? {}).filter(([k]) => k !== key))
+    setFit({ stretchFocus: Object.keys(clean).length ? { ...all, [key]: clean } : all })
+  }
+  const flip = <T,>(xs: T[] | undefined, x: T) => ((xs ?? []).includes(x) ? (xs ?? []).filter((y) => y !== x) : [...(xs ?? []), x])
+  const balanced = !sf.workout && !sf.goals?.length && !sf.regions?.length
+  const chip = (id: string, on: boolean, label: string, onClick: () => void, title?: string) => (
+    <button key={id} type="button" className={`toggle-chip small ${on ? 'on' : ''}`} aria-pressed={on} title={title} onClick={onClick}>
+      {on && <Icon name="check" size={13} />} {label}
+    </button>
+  )
+  return (
+    <div className="stack tight stretch-focus" role="group" aria-label={`What to stretch on ${FULL_DAYS[weekday]}`}>
+      <p className="small"><strong>What would you like to stretch?</strong> <span className="muted">· pick any mix</span></p>
+      <div className="trigger-list">
+        {chip('balanced', balanced, 'Balanced', () => save({}), 'Your usual mix of hips, hamstrings, chest and back')}
+        {chip('workout', !!sf.workout, 'Match my workout', () => save({ ...sf, workout: !sf.workout }),
+          lifts ? 'Stretch the muscles you train today' : 'Stretch the muscles you trained the day before')}
+      </div>
+      <p className="muted small">Posture goals</p>
+      <div className="trigger-list">
+        {POSTURE_GOALS.map((g) => chip(g.id, !!sf.goals?.includes(g.id), g.label, () => save({ ...sf, goals: flip(sf.goals, g.id) }), g.detail))}
+      </div>
+      <p className="muted small">Stiff today? Those spots come first and get a second hold.</p>
+      <div className="trigger-list">
+        {REGIONS.map((r) => chip(r.id, !!sf.regions?.includes(r.id), r.label, () => save({ ...sf, regions: flip(sf.regions, r.id) }), r.detail))}
+      </div>
+    </div>
   )
 }
 

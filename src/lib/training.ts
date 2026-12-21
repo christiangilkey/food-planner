@@ -1,12 +1,12 @@
 import type { Claim } from '../data/conditions'
 import { RECIPE_BY_ID } from '../data/recipes'
 import { LIMITATION_BY_ID, type Limitation } from '../data/limitations'
-import { POSTURE_GOAL_BY_ID, type PostureGoal } from '../data/mobility'
+import { POSTURE_GOAL_BY_ID, type PostureGoal, type PostureGoalId } from '../data/mobility'
 import {
   ACCESS, canDo, CONDITION_TRAINING, DAY_PART_LABEL, EXERCISE_BY_ID, EXERCISES, EXTRA_DAYS, FUEL, gearOf, isLift, isLiftDay, kindOf, MUSCLE_LABEL, MUSCLES, VTAPER,
-  type DayPart, type EquipmentId, type Exercise, type ExerciseKind, type ExtraDay, type LiftDay, type Muscle, type Region, type Stress, type TrainingGoal,
+  REGION_LABEL, type DayPart, type EquipmentId, type Exercise, type ExerciseKind, type ExtraDay, type LiftDay, type Muscle, type Region, type Stress, type TrainingGoal,
 } from '../data/training'
-import type { Activity, AppState, BodyCheckIn, FitnessSettings, Profile, TrainingPlace } from '../types'
+import type { Activity, AppState, BodyCheckIn, FitnessSettings, Profile, StretchFocus, TrainingPlace } from '../types'
 import { hasCondition } from './conditions'
 import { computeTargets, lbToKg } from './energy'
 import { servingTotals } from './nutrition'
@@ -316,6 +316,30 @@ const DEFAULT_REGIONS: Region[] = ['hip_flexors', 'hamstrings', 'chest', 'upper_
 
 const unique = <T,>(xs: T[]) => [...new Set(xs)]
 
+/** A short name for a posture goal in a session title: the label without its aside. */
+const goalShort = (id: PostureGoalId) => (POSTURE_GOAL_BY_ID[id]?.label ?? id).replace(/\s*\(.*\)\s*$/, '')
+
+/**
+ * One day's stretch focus turned into a region order and a title.
+ * Stiff areas first, with a second hold each when there is room; then posture goals; then what you trained.
+ * `trained` is the day's lifted muscles, or the day before's on a day without lifting.
+ */
+export function stretchFocusPlan(focus: StretchFocus | undefined, trained: Muscle[], n: number): { regions: Region[]; title: string } {
+  const areas = unique(focus?.regions ?? [])
+  const goals = unique(focus?.goals ?? []).filter((id) => POSTURE_GOAL_BY_ID[id])
+  const workout = !!focus?.workout && trained.length > 0
+  const regions: Region[] = [
+    ...(areas.length && areas.length * 2 <= n ? areas.flatMap((r) => [r, r]) : areas),
+    ...goals.flatMap((id) => POSTURE_GOAL_BY_ID[id].stretch).filter((r) => !areas.includes(r)),
+  ]
+  if (workout) regions.push(...trained.flatMap((m) => MUSCLE_REGIONS[m]).filter((r) => !regions.includes(r)))
+  const names = [...areas.map((r) => REGION_LABEL[r]), ...goals.map(goalShort)]
+  const title = names.length
+    ? `Stretch · ${names.slice(0, 2).join(', ')}${names.length > 2 ? ` +${names.length - 2}` : ''}`
+    : workout ? 'Stretch · after your workout' : 'Stretch'
+  return { regions, title }
+}
+
 /** Build the week: layout, exercises, sets, reps, effort and rest, stretches, poses and balance work. */
 export function buildProgram(f: FitnessSettings, p: Profile): Program {
   const week = weekLayout(f)
@@ -371,12 +395,14 @@ export function buildProgram(f: FitnessSettings, p: Profile): Program {
     return [...mine, ...rest.slice(shift), ...rest.slice(0, shift)]
   }
 
-  const extraBlock = (kind: ExtraDay, dayMusclesList: Muscle[], taken: PlannedExercise[]): Block => {
+  const extraBlock = (kind: ExtraDay, dayMusclesList: Muscle[], taken: PlannedExercise[], weekday: number): Block => {
     const occ = (blockSeen[kind] = (blockSeen[kind] ?? 0) + 1) - 1
     if (kind === 'stretch') {
       const n = Math.max(2, Math.floor(extraMin / ITEM_MIN.mobility))
-      const items = stretchPick(regionOrder(occ, n, dayMusclesList.flatMap((m) => MUSCLE_REGIONS[m])), n, occ, ['mobility', 'yoga'], taken)
-      return { kind, title: 'Stretch', minutes: blockMinutes(items), items }
+      const day = stretchFocusPlan(f.stretchFocus?.[String(weekday)], dayMusclesList.length ? dayMusclesList : dayMuscles(liftParts[(weekday + 6) % 7]), n)
+      const order = [...day.regions, ...regionOrder(occ, n, dayMusclesList.flatMap((m) => MUSCLE_REGIONS[m])).filter((r) => !day.regions.includes(r))]
+      const items = stretchPick(order, n, occ, ['mobility', 'yoga'], taken)
+      return { kind, title: day.title, minutes: blockMinutes(items), items }
     }
     if (kind === 'yoga') {
       const n = Math.max(3, Math.floor(extraMin / ITEM_MIN.yoga))
@@ -493,7 +519,7 @@ export function buildProgram(f: FitnessSettings, p: Profile): Program {
       }
     }
     const blocks: Block[] = []
-    for (const kind of extras) blocks.push(extraBlock(kind, muscles, blocks.flatMap((b) => b.items)))
+    for (const kind of extras) blocks.push(extraBlock(kind, muscles, blocks.flatMap((b) => b.items), weekday))
     // Regions or posture goals but no stretch or yoga day: a short cool-down after lifting.
     if (lifts.length && focus.length && !hasStretchDay) {
       const occ = (blockSeen.cooldown = (blockSeen.cooldown ?? 0) + 1) - 1

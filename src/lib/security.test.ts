@@ -93,6 +93,13 @@ describe('older saved settings', () => {
     expect(back.postureGoals).toEqual(['pelvic_tilt'])
     expect(back.dayEdits).toEqual({ 0: { add: ['down_dog'] } })
   })
+  it('keeps only known days, goals and areas in a day’s stretch focus', () => {
+    const s = fullState()
+    const evil = JSON.parse(exportState(s))
+    evil.fitness.stretchFocus = { 6: { workout: true, goals: ['pelvic_tilt', 'nope'], regions: ['shoulders', '__proto__'] }, 9: { workout: true }, 2: 'x', 3: { workout: 'yes' } }
+    const back = importState(JSON.stringify(evil), s).fitness
+    expect(back.stretchFocus).toEqual({ 6: { workout: true, goals: ['pelvic_tilt'], regions: ['shoulders'] } })
+  })
   it('a saved V-taper preset picks up muscles added to it later', () => {
     const s = fullState()
     s.fitness = { ...s.fitness, priorities: ['shoulders', 'back', 'chest', 'biceps', 'abs'] }
