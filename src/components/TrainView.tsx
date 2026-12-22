@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import type { Tab } from '../App'
 import {
-  CHECKINS, DAY_PART_LABEL, EXERCISE_BY_ID, EXPERIENCE, EXTRA_DAYS, FASCIA, HORMONE_CUES, isLift, isLiftDay, LAYOUTS, LIFT_DAYS, MOBILITY_MYTHS, MUSCLE_LABEL, MUSCLES, NOT_FOR_YOU, PRINCIPLES, REGION_LABEL, REGIONS, TENDON, TRAINING_GOALS, VTAPER,
+  CHECKINS, DAY_PART_LABEL, EXERCISE_BY_ID, EXPERIENCE, EXTRA_DAYS, FASCIA, HORMONE_CUES, isLift, isLiftDay, LAYOUTS, LIFT_DAYS, MOBILITY_MYTHS, MUSCLE_LABEL, MUSCLES, NOT_FOR_YOU, PRINCIPLES, REGION_LABEL, REGIONS, SHORT_PART, TENDON, TRAINING_GOALS, VTAPER,
   type DayPart, type Exercise, type ExerciseKind, type ExtraDay, type Muscle, type Region,
 } from '../data/training'
 import { DAY_TYPE_CLAIMS, POSTURE_GOALS, type PostureGoalId } from '../data/mobility'
@@ -18,7 +18,9 @@ import { IntervalTimer, WorkoutTimer } from './WorkoutTimer'
 import { fmtPace, fmtTime, paces, parseTime, predictions, RUN_GOAL_LABEL, RUN_GOALS, RUN_LEVEL_LABEL, RUN_LEVELS, runOf } from '../lib/running'
 import { AngleText } from './Angle'
 import { WeekMap } from './MuscleMaps'
-import { analyzeWeek, flagsFor, loadContext, weekBalance, worst, type DayLoad } from '../lib/muscleLoad'
+import { analyzeWeek, flagsFor, loadContext, recoveryWindows, weekBalance, worst, type DayLoad } from '../lib/muscleLoad'
+import { partHint, restIssues, suggestWeeks, type PartHint, type WeekOption } from '../lib/weekPlan'
+import { RestCheck, WeekSuggestions } from './WeekAdvice'
 import { EquipmentEditor, LimitsEditor, PlaceBar } from './TrainSetup'
 import { parseRest, restStart } from '../lib/timer'
 import { Icon, type IconName } from './Icon'
@@ -119,7 +121,7 @@ export function TrainView({ state, update, goTo }: ViewProps & { goTo: (t: Tab, 
         </p>
       </section>
 
-      <DayPicker f={f} setFit={setFit} today={today} />
+      <DayPicker f={f} p={p} log={state.liftLog} program={program} loads={loads} setFit={setFit} today={today} />
 
       <PlaceBar f={f} setFit={setFit} onEquipment={() => setPanel('equipment')} onLimits={() => setPanel('limits')} />
 
@@ -327,6 +329,8 @@ function LiftList({ s, load, live, careful, state, update }: ViewProps & { s: Se
     const strain = warm ? [] : flagsFor(load, x)
     const adapted = adaptationsFor(x.exercise, state.fitness, state.profile).length > 0
     const level = worst(strain)
+    // The user's own note for this exercise (typed in its sheet), shown under the row.
+    const myNote = state.exerciseNotes?.[x.exercise.id]?.trim()
     return (
       // The whole row opens the guide; the name button carries keyboard focus and the label.
       <li key={`${x.exercise.id}-${x.label ?? ''}`} className={`lift-tap ${done ? 'done' : ''} ${level ? `strain-${level}` : ''}`} onClick={() => setGuide(x)}>
@@ -353,6 +357,7 @@ function LiftList({ s, load, live, careful, state, update }: ViewProps & { s: Se
           <span className="small strain-line"><Icon name="alert" size={14} /> {strain[0].text}{strain.length > 1 ? ` (+${strain.length - 1} more, see the body map)` : ''}</span>
         )}
         {x.note && <span className="small lift-cue"><AngleText>{x.note}</AngleText></span>}
+        {myNote && <span className="small lift-note"><Icon name="pencil" size={13} /><span>{myNote}</span></span>}
         {x.interval && <IntervalTimer spec={x.interval} itemKey={`${date}-${s.name}-${x.label ?? x.exercise.id}`} />}
         {(x.added || x.swappedFrom || adapted) && (
           <span className="lift-row-foot">
@@ -567,29 +572,71 @@ function toggleDayPart(week: DayPart[][], d: number, part: DayPart): DayPart[][]
   return week.map((x, i) => (i === d ? next.sort((a, b) => order.indexOf(a) - order.indexOf(b)) : x))
 }
 
-const SHORT_PART: Record<DayPart, string> = { full: 'Full', upper: 'Upper', lower: 'Lower', push: 'Push', pull: 'Pull', legs: 'Legs', stretch: 'Stretch', yoga: 'Yoga', balance: 'Balance', cardio: 'Cardio', hiit: 'HIIT' }
+
+/** What the dots on the day choices mean for the chosen day. */
+function hintLegend(hints: PartHint[], day: number): string {
+  const has = (w: PartHint['when']) => hints.some((h) => h.when === w)
+  const why = [
+    has('before') && `works muscles still recovering from ${DAYS[(day + 6) % 7]}`,
+    has('after') && `works muscles you train again on ${DAYS[(day + 1) % 7]}`,
+    has('same') && 'puts intervals on a leg day',
+  ].filter((x) => x !== false)
+  return `Dotted: ${why.join(', or ')}.`
+}
 
 /**
  * The week at a glance: tap a day to make it a rest day or any mix of lifting (push, pull, legs, upper,
- * lower, full body) and stretch, yoga or balance. Any change makes the week your own.
+ * lower, full body) and stretch, yoga or balance. Any change makes the week your own. It marks days
+ * where a muscle hasn't recovered yet, and suggests better weeks for the goal.
  */
-function DayPicker({ f, setFit, today }: { f: FitnessSettings; setFit: (patch: Partial<FitnessSettings>) => void; today: number }) {
+function DayPicker({ f, p, log, program, loads, setFit, today }: {
+  f: FitnessSettings
+  p: Profile
+  log: LiftEntry[]
+  program: Program
+  loads: Map<number, DayLoad>
+  setFit: (patch: Partial<FitnessSettings>) => void
+  today: number
+}) {
   const [sel, setSel] = useState<number | null>(null)
+  /** The week before a suggestion was used, for Undo. */
+  const [before, setBefore] = useState<Pick<FitnessSettings, 'layout' | 'week' | 'dayEdits'> | null>(null)
   const week = weekLayout(f)
-  const set = (next: DayPart[][]) => setFit({ layout: 'custom', week: next })
+  const issues = useMemo(() => restIssues(program, loads), [program, loads])
+  const advice = useMemo(() => suggestWeeks(f, p, loadContext({ fitness: f, liftLog: log })), [f, p, log])
+  const windows = useMemo(() => recoveryWindows(loadContext({ fitness: f, liftLog: log })), [f, log])
+  const set = (next: DayPart[][]) => {
+    setBefore(null)
+    setFit({ layout: 'custom', week: next })
+  }
+  const use = (o: WeekOption) => {
+    setBefore({ layout: f.layout, week: f.week, dayEdits: f.dayEdits })
+    setSel(null)
+    setFit({ layout: 'custom', week: o.week, dayEdits: o.dayEdits })
+  }
   const day = sel === null ? [] : week[sel]
+  const hints = new Map<DayPart, PartHint>()
+  if (sel !== null) {
+    for (const { id } of [...LIFT_DAYS, ...EXTRA_DAYS]) {
+      const hint = day.includes(id) ? null : partHint(id, sel, week, loads, windows)
+      if (hint) hints.set(id, hint)
+    }
+  }
   return (
     <section className="card day-picker" aria-label="Your training days">
       <div className="day-strip" role="group" aria-label="Days of the week">
         {week.map((d, i) => {
           const label = d.length ? SHORT_PART[d[0]] + (d.length > 1 ? ` +${d.length - 1}` : '') : 'Rest'
+          const tight = issues.filter((x) => x.weekday === i)
+          const level = tight.some((x) => x.level === 'over') ? 'over' : 'watch'
           return (
             <button key={i} type="button" aria-pressed={sel === i}
               className={`day-cell ${d.length ? (d.some(isLiftDay) ? 'lift' : 'extra') : 'rest'} ${sel === i ? 'on' : ''} ${i === today ? 'today' : ''}`}
-              aria-label={`${FULL_DAYS[i]}: ${d.length ? d.map((x) => DAY_PART_LABEL[x]).join(' and ') : 'rest'}`}
+              aria-label={`${FULL_DAYS[i]}: ${d.length ? d.map((x) => DAY_PART_LABEL[x]).join(' and ') : 'rest'}${tight.map((x) => `. ${x.text}`).join('')}`}
               onClick={() => setSel(sel === i ? null : i)}>
               <span className="day-cell-name">{DAYS[i]}</span>
               <span className="day-cell-kind">{label}</span>
+              {tight.length > 0 && <span className={`strain-dot level-${level}`} aria-hidden="true" />}
             </button>
           )
         })}
@@ -605,16 +652,31 @@ function DayPicker({ f, setFit, today }: { f: FitnessSettings; setFit: (patch: P
               </button>
               {[...LIFT_DAYS, ...EXTRA_DAYS].map((x) => {
                 const on = day.includes(x.id)
+                const hint = hints.get(x.id)
                 return (
-                  <button key={x.id} type="button" className={`toggle-chip small ${on ? 'on' : ''} ${isLiftDay(x.id) ? '' : 'extra'}`} aria-pressed={on} title={x.detail} onClick={() => set(toggleDayPart(week, sel, x.id))}>
+                  <button key={x.id} type="button" className={`toggle-chip small ${on ? 'on' : ''} ${isLiftDay(x.id) ? '' : 'extra'}`} aria-pressed={on}
+                    title={hint ? `${x.detail}. ${hint.text}` : x.detail} aria-label={hint ? `${x.label}: ${hint.text}` : undefined} onClick={() => set(toggleDayPart(week, sel, x.id))}>
                     {on && <Icon name="check" size={13} />} {x.label}
+                    {hint && <span className="strain-dot level-watch" aria-hidden="true" />}
                   </button>
                 )
               })}
             </div>
+            {hints.size > 0 && (
+              <p className="muted small">
+                <span className="strain-dot level-watch day-hint-dot" aria-hidden="true" /> {hintLegend([...hints.values()], sel)}
+              </p>
+            )}
             {day.includes('stretch') && <StretchFocusPicker f={f} setFit={setFit} weekday={sel} lifts={day.some(isLiftDay)} />}
           </div>
         )}
+      {before && (
+        <p className="small week-changed" role="status">
+          <Icon name="check" size={14} /> Week changed. <button type="button" className="link small" onClick={() => { setFit(before); setBefore(null) }}>Undo</button>
+        </p>
+      )}
+      <RestCheck issues={issues} advice={advice} goal={f.goal} />
+      {advice && <WeekSuggestions advice={advice} issues={issues} goal={f.goal} onUse={use} />}
     </section>
   )
 }

@@ -34,6 +34,9 @@ export interface StrainFlag {
   /** Plain and short, e.g. "Quads: about a third recovered from Mon when this starts". */
   text: string
   claim: Claim & { convention?: string }
+  /** Recovery flags only: the weekday (0 = Monday) it is still recovering from, and how far along it is (%). */
+  from?: number
+  recovered?: number
 }
 
 /** One exercise's part in a muscle's work that day. */
@@ -275,6 +278,12 @@ const addedNote = (from: Contribution[]) => {
   return `${n} exercise${n === 1 ? '' : 's'}${mine ? `, ${mine} added or swapped in by you` : ''}`
 }
 
+/** Hours each muscle takes to recover from a hard session, for this person's experience and log. */
+export function recoveryWindows(ctx: LoadContext): Record<Muscle, number> {
+  const { weeksTrained } = readHistory(ctx)
+  return Object.fromEntries(MUSCLE_IDS.map((m) => [m, RECOVERY_H[m] * recoveryScale(m, ctx, weeksTrained)])) as Record<Muscle, number>
+}
+
 /** Every training day of the week: each muscle's work, carried-over fatigue and flags. */
 export function analyzeWeek(program: Program, ctx: LoadContext): Map<number, DayLoad> {
   const h = readHistory(ctx)
@@ -316,6 +325,7 @@ export function analyzeWeek(program: Program, ctx: LoadContext): Map<number, Day
         const dayName = usesLog ? `${mainSource.ago === 1 ? 'yesterday' : `${mainSource.ago} days ago`}` : DAYS[(wd - mainSource.ago + 7) % 7]
         const recovered = Math.round((1 - mainSource.left) * 100)
         flags.push({ muscle: m, kind: 'recovery', level: carry >= LIMITS.carryOver ? 'over' : 'watch', claim: CLAIMS.recovery,
+          from: (wd - mainSource.ago + 7) % 7, recovered,
           text: `${LABEL[m]}: only about ${recovered}% recovered from ${dayName}${usesLog ? ' (from your log)' : ''}` })
       }
       const week = program.weekly[m]?.sets ?? 0

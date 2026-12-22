@@ -15,7 +15,7 @@ import { formatTime, parseTime } from './schedule'
 import { cardioSession, hiitSession, runOf, type IntervalSpec, type RunPart } from './running'
 import { analyzeSleep } from './sleep'
 
-const DAY_MUSCLES: Record<LiftDay, Muscle[]> = {
+export const DAY_MUSCLES: Record<LiftDay, Muscle[]> = {
   full: ['quads', 'back', 'chest', 'hamstrings', 'glutes', 'shoulders', 'triceps', 'biceps', 'calves', 'abs'],
   upper: ['back', 'chest', 'shoulders', 'triceps', 'biceps'],
   lower: ['quads', 'hamstrings', 'glutes', 'calves', 'abs'],
@@ -25,7 +25,7 @@ const DAY_MUSCLES: Record<LiftDay, Muscle[]> = {
 }
 
 /** Muscles a lifting day trains: everything on a full-body day, else every part's muscles, in a sensible order. */
-function dayMuscles(parts: LiftDay[]): Muscle[] {
+export function dayMuscles(parts: LiftDay[]): Muscle[] {
   if (!parts.length) return []
   if (parts.includes('full')) return DAY_MUSCLES.full
   const set = new Set(parts.flatMap((p) => DAY_MUSCLES[p]))
@@ -33,7 +33,7 @@ function dayMuscles(parts: LiftDay[]): Muscle[] {
 }
 
 /** Splits that train every muscle at least twice a week for 2–6 days. */
-const SPLITS: Record<number, { kinds: LiftDay[]; weekdays: number[]; name: string; why: string }> = {
+export const SPLITS: Record<number, { kinds: LiftDay[]; weekdays: number[]; name: string; why: string }> = {
   2: { kinds: ['full', 'full'], weekdays: [0, 3], name: 'Full body, twice a week', why: 'With two days, training everything each day is the only way to hit each muscle twice.' },
   3: { kinds: ['full', 'full', 'full'], weekdays: [0, 2, 4], name: 'Full body, three days', why: 'Every muscle three times a week, with a rest day between sessions.' },
   4: { kinds: ['upper', 'lower', 'upper', 'lower'], weekdays: [0, 1, 3, 4], name: 'Upper / lower', why: 'Each half of the body twice a week, with shorter sessions than full body.' },
@@ -44,7 +44,7 @@ const SPLITS: Record<number, { kinds: LiftDay[]; weekdays: number[]; name: strin
 const clampDays = (n: number) => Math.max(2, Math.min(6, Math.round(n)))
 
 /** Fixed styles, for any number of days. */
-const FIXED: Record<'full' | 'upper_lower' | 'ppl', (n: number) => LiftDay[]> = {
+export const FIXED: Record<'full' | 'upper_lower' | 'ppl', (n: number) => LiftDay[]> = {
   full: (n) => Array.from({ length: n }, () => 'full'),
   upper_lower: (n) => Array.from({ length: n }, (_, i) => (i % 2 ? 'lower' : 'upper')),
   ppl: (n) => Array.from({ length: n }, (_, i) => (['push', 'pull', 'legs'] as const)[i % 3]),
@@ -469,6 +469,8 @@ export function buildProgram(f: FitnessSettings, p: Profile): Program {
     return { kind, title: 'Balance', minutes: blockMinutes(items), items }
   }
 
+  /** Which of its days each thinly spread muscle is on. */
+  const visit = {} as Record<Muscle, number>
   const sessions: Session[] = []
   week.forEach((parts, weekday) => {
     if (!parts.length) return
@@ -489,7 +491,16 @@ export function buildProgram(f: FitnessSettings, p: Profile): Program {
     const rank = (m: Muscle) => (m === 'abs' || m === 'calves' ? 2 : f.priorities.includes(m) ? 0 : 1)
     const order = [...muscles].sort((a, b) => rank(a) - rank(b))
     for (const m of order) {
-      const want = targets[m] / Math.max(1, hits[m])
+      const days = Math.max(1, hits[m])
+      let want = targets[m] / days
+      if (want < 1.5) {
+        // Too few weekly sets for every one of its days: give it 2 or so on fewer, evenly spaced
+        // days, staggered between muscles so no session ends up empty.
+        const visits = Math.max(1, Math.min(days, Math.round(targets[m] / 2)))
+        const turn = (visit[m] = (visit[m] ?? muscles.indexOf(m) - 1) + 1)
+        if (Math.floor(((turn + 1) * visits) / days) === Math.floor((turn * visits) / days)) continue
+        want = targets[m] / visits
+      }
       let remaining = want - (credit[m] ?? 0)
       const big = ['quads', 'back', 'chest', 'hamstrings', 'glutes'].includes(m)
       // Big muscles always get one direct exercise on their days; helper credit alone isn't enough.

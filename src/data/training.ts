@@ -49,6 +49,8 @@ export const EXTRA_DAYS: { id: ExtraDay; label: string; detail: string }[] = [
 ]
 export const isLiftDay = (p: DayPart): p is LiftDay => LIFT_DAYS.some((d) => d.id === p)
 export const DAY_PART_LABEL = Object.fromEntries([...LIFT_DAYS, ...EXTRA_DAYS].map((d) => [d.id, d.label])) as Record<DayPart, string>
+/** Short names for the week strip. */
+export const SHORT_PART: Record<DayPart, string> = { full: 'Full', upper: 'Upper', lower: 'Lower', push: 'Push', pull: 'Pull', legs: 'Legs', stretch: 'Stretch', yoga: 'Yoga', balance: 'Balance', cardio: 'Cardio', hiit: 'HIIT' }
 
 /** Week layouts: the recommended split for your days, a fixed style, or your own days. */
 export type Layout = 'auto' | 'full' | 'upper_lower' | 'ppl' | 'custom'
