@@ -1,5 +1,5 @@
 import type { Experience } from '../data/training'
-import type { RunGoal, RunLevel, RunSettings, WeightUnit } from '../types'
+import type { CardioType, RunGoal, RunLevel, RunSettings, WeightUnit } from '../types'
 
 // Running sessions for Cardio and HIIT days, sized to how fit you are.
 //
@@ -215,7 +215,30 @@ export function hiitSession(run: RunSettings & { level: RunLevel; unit: 'km' | '
 const LONG: Record<RunGoal | 'none', [number, number]> = { none: [50, 60], '5k': [50, 60], '10k': [60, 75], half: [75, 105], marathon: [90, 120] }
 
 /** A steady cardio session for your level; turns come in order across the week's cardio days. */
-export function cardioSession(run: RunSettings & { level: RunLevel; unit: 'km' | 'mi' }, occ: number, { canRun, easyOnly }: Opts, extraMin = 30): RunSession {
+export const CARDIO_TYPES: { id: CardioType; label: string; detail: string; trainedOnly?: boolean }[] = [
+  { id: 'easy', label: 'Easy run', detail: 'A relaxed run at a pace where you can talk' },
+  { id: 'long', label: 'Long run', detail: 'The same easy pace, for longer', trainedOnly: true },
+  { id: 'tempo', label: 'Tempo run', detail: 'Steady-hard blocks with short jogs between', trainedOnly: true },
+  { id: 'walk', label: 'Brisk walk', detail: 'Fast enough that you can talk but not sing' },
+  { id: 'stairs', label: 'Stairs', detail: 'Climbing stairs or a step at a steady rhythm' },
+  { id: 'bike', label: 'Bike', detail: 'Steady cycling, outside or on a machine' },
+  { id: 'row', label: 'Rower', detail: 'Steady strokes on a rowing machine' },
+]
+
+/** Steady cardio that isn't running: the same effort and time, whatever the machine. */
+function steadySession(level: RunLevel, type: 'walk' | 'stairs' | 'bike' | 'row', extraMin: number): RunSession {
+  let [lo, hi]: readonly [number, number] = ({ new: [20, 30], some: [30, 40], regular: [40, 50], trained: [45, 60] } as const)[level]
+  if (type === 'walk') [lo, hi] = [Math.max(30, extraMin), Math.max(30, extraMin) + 10]
+  if (type === 'stairs') [lo, hi] = level === 'new' ? [10, 15] : [15, 25]
+  const label = CARDIO_TYPES.find((x) => x.id === type)!.label
+  return {
+    title: `Cardio: ${label.toLowerCase()}`, minutes: lo,
+    parts: [{ label, move: type === 'walk' ? 'walk' : 'easy', minutes: lo, dose: `${lo}–${hi} min steady`, note: 'A pace where you can talk but not sing. Start and finish with a few easier minutes.' }],
+  }
+}
+
+export function cardioSession(run: RunSettings & { level: RunLevel; unit: 'km' | 'mi' }, occ: number, { canRun, easyOnly }: Opts, extraMin = 30, type?: CardioType): RunSession {
+  if (type === 'walk' || type === 'stairs' || type === 'bike' || type === 'row') return steadySession(run.level, type, extraMin)
   const p = paces(run)
   const u = run.unit
   const easyPace = p ? (p.easy[0] + p.easy[1]) / 2 : undefined
@@ -247,7 +270,7 @@ export function cardioSession(run: RunSettings & { level: RunLevel; unit: 'km' |
       return { title: 'Cardio', parts, minutes: mins + 10 }
     }
     const turns = [() => runWalk(60, 120, 8), () => one({ label: 'Brisk walk', move: 'walk', minutes: Math.max(30, extraMin), dose: `${Math.max(30, extraMin)}–${Math.max(30, extraMin) + 10} min brisk walk`, note: 'Walk fast enough that you can talk but not sing.' }), () => runWalk(120, 120, 6)]
-    return turns[occ % turns.length]()
+    return turns[type ? 0 : occ % turns.length]()
   }
 
   const tempo = (): RunSession => {
@@ -287,6 +310,9 @@ export function cardioSession(run: RunSettings & { level: RunLevel; unit: 'km' |
   }
 
   const easyLen: [number, number] = run.level === 'some' ? [25, 30] : run.level === 'regular' ? [30, 45] : [40, 60]
+  if (type === 'easy') return easy(...easyLen)
+  if (type === 'long') return long()
+  if (type === 'tempo') return tempo()
   const turns = run.level === 'some'
     ? [() => easy(...easyLen), long, tempo]
     : [long, () => easy(...easyLen), tempo, () => easy(...easyLen)]

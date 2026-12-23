@@ -1,6 +1,9 @@
+import { CARDIO_TYPES } from './running'
+import { withFocus } from './dayParts'
+import type { CardioType, LiftFocus } from '../types'
 import { EQUIPMENT, EXERCISES, type EquipmentId } from '../data/exercises'
 import { LIMITATIONS, type LimitationId } from '../data/limitations'
-import { DAY_PART_LABEL, EXTRA_DAYS, LAYOUTS, REGIONS, VTAPER, type Access, type DayPart, type Experience, type ExtraDay, type Layout, type Muscle, type Region, type TrainingGoal } from '../data/training'
+import { DAY_PART_LABEL, EXTRA_DAYS, FIBER_STYLES, LAYOUTS, MUSCLE_HEADS, REGIONS, VTAPER, type Access, type DayPart, type Experience, type ExtraDay, type Layout, type Muscle, type Region, type TrainingGoal } from '../data/training'
 import { POSTURE_GOALS, type PostureGoalId } from '../data/mobility'
 import type { DayEdit, RunGoal, RunSettings, StretchFocus, TrainingAddOn, TrainingPlace } from '../types'
 import { parseCustomProgram } from './customProgram'
@@ -254,6 +257,8 @@ function fitness(v: unknown, base: AppState['fitness']): AppState['fitness'] {
     ...(optNum(f.extraMin, 5, 60) !== undefined ? { extraMin: optNum(f.extraMin, 5, 60) } : {}),
     ...(isObj(f.dayEdits) ? { dayEdits: dayEdits(f.dayEdits) } : {}),
     ...(isObj(f.stretchFocus) ? { stretchFocus: stretchFocus(f.stretchFocus) } : {}),
+    ...(isObj(f.liftFocus) ? { liftFocus: liftFocus(f.liftFocus) } : {}),
+    ...(isObj(f.cardioType) ? { cardioType: Object.fromEntries(Object.entries(f.cardioType).filter(([k, v]) => /^[0-6]$/.test(k) && CARDIO_TYPES.some((x) => x.id === v))) as Record<string, CardioType> } : {}),
     ...(isObj(f.run) ? { run: runSettings(f.run) } : {}),
     ...(() => { const c = parseCustomProgram(f.customProgram); return c ? { customProgram: c } : {} })(),
   }
@@ -292,6 +297,24 @@ function dayEdits(v: Record<string, unknown>): Record<string, DayEdit> {
     const e = v[k]
     if (!isObj(e)) continue
     out[k] = { ...(Array.isArray(e.add) ? { add: known(e.add) } : {}), ...(Array.isArray(e.remove) ? { remove: known(e.remove) } : {}) }
+  }
+  return out
+}
+
+/** Each day's fine-tuning: weekday keys 0–6, known muscles, their own parts and styles only. */
+function liftFocus(v: Record<string, unknown>): Record<string, LiftFocus> {
+  let out: Record<string, LiftFocus> = {}
+  const style = (x: unknown) => FIBER_STYLES.find((s) => s.id === x)?.id
+  for (const k of [0, 1, 2, 3, 4, 5, 6]) {
+    const e = v[String(k)]
+    if (!isObj(e)) continue
+    const raw = isObj(e.muscles) ? e.muscles : {}
+    const muscles: LiftFocus['muscles'] = {}
+    for (const m of Object.keys(MUSCLE_HEADS) as Muscle[]) {
+      const x = Object.hasOwn(raw, m) ? raw[m] : undefined
+      if (isObj(x)) muscles[m] = { heads: Array.isArray(x.heads) ? enums(x.heads, MUSCLE_HEADS[m]) : [], fiber: style(x.fiber) }
+    }
+    out = withFocus(out, k, { fiber: style(e.fiber), muscles })
   }
   return out
 }

@@ -1293,6 +1293,25 @@ details.more.card-details > summary .icon-svg { color: var(--ink-2); }
 .day-cell.today .day-cell-name { color: var(--ink); font-weight: 700; }
 .day-cell.on { border-bottom-color: var(--action); background: var(--action-tint); }
 .day-picker-edit { display: flex; flex-direction: column; gap: 6px; }
+.day-ways { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid var(--line); border-radius: var(--r-small); overflow: hidden; margin-top: var(--s-4); }
+.day-ways button { min-height: 40px; padding: var(--s-4); border: 0; background: none; color: var(--ink-2); font-size: var(--t-14); font-weight: 600; }
+.day-ways button + button { border-left: 1px solid var(--line); }
+.day-ways button.on { background: var(--action-tint); color: var(--action); }
+.day-body { display: flex; flex-direction: column; margin-top: var(--s-4); }
+.fine-tune { margin-top: var(--s-8); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.fine-tune > .day-menu { margin: 0 0 var(--s-12); }
+.fine-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s-12); width: 100%; min-height: 44px; padding: var(--s-4) 0; border: 0; background: none; color: var(--ink); font-size: var(--t-14); text-align: left; }
+.fine-row > span:last-child { text-align: right; }
+.fine-set { color: var(--action); font-weight: 600; }
+.fine-list { list-style: none; margin: 0; padding: 0; }
+.fine-list > li { border-top: 1px solid var(--line); }
+.fine-list .day-menu { margin: 0 0 var(--s-12); }
+.trigger-list .toggle-chip:disabled { opacity: 0.45; }
+.day-section { display: flex; flex-direction: column; gap: 2px; padding-top: var(--s-8); }
+.day-section-title { font-weight: 600; }
+.day-section .trigger-list { margin-top: 2px; }
+.day-menu { display: flex; flex-direction: column; gap: var(--s-4); margin-top: var(--s-8); padding-left: var(--s-12); border-left: 2px solid var(--line); }
+.trigger-list .toggle-chip.included { border-color: var(--action); color: var(--action); }
 .day-cell .strain-dot { margin: 2px 0 0; }
 .day-hint-dot { margin-left: 0; }
 .rest-ok, .week-changed { display: flex; align-items: flex-start; gap: 6px; }

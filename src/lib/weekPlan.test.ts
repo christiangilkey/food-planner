@@ -205,3 +205,26 @@ describe('every lifting day has exercises', () => {
     }
   })
 })
+
+describe('core as its own choice', () => {
+  const abs = (f: FitnessSettings) => buildProgram(f, base.profile).sessions.map((s) => s.exercises.filter((x) => x.exercise.primary[0] === 'abs').length)
+  it('adds core work to an upper day, or makes a session of its own', () => {
+    expect(abs(week('upper - upper - - - -'))).toEqual([0, 0])
+    for (const goal of ['hypertrophy', 'health'] as const) for (const experience of ['new', 'advanced'] as const) {
+      expect(Math.min(...abs(week('upper+core core upper+core core - core -', { goal, experience })))).toBeGreaterThan(0)
+    }
+  })
+  it('survives trimming to a short session', () => {
+    expect(Math.min(...abs(week('full - upper+legs+core - - - -', { sessionMin: 30, priorities: ['chest'], experience: 'advanced' })).slice(1))).toBeGreaterThan(0)
+  })
+  it('stays on its day in suggested weeks and does not count as a full lifting day', () => {
+    const f = week('upper+core upper - core - - -', { priorities: ['abs', 'chest'] })
+    const options = optionsOf(f)
+    expect(options.length).toBeGreaterThan(0)
+    for (const o of options) {
+      expect(o.week.map((d) => d.includes('core'))).toEqual(f.week!.map((d) => d.includes('core')))
+      expect(o.week.filter((d) => d.some((x) => isLiftDay(x) && x !== 'core'))).toHaveLength(2)
+    }
+    expect(suggestWeeks(week('core - - - - - -'), base.profile, ctx())).toBeNull()
+  })
+})

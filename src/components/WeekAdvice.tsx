@@ -56,6 +56,7 @@ function Option({ option, onUse }: { option: WeekOption; onUse: () => void }) {
       <ul className="small week-reasons">
         {option.reasons.map((r) => <li key={r}>{r}</li>)}
         {option.issues.map((x) => <li key={`${x.weekday}-${x.from}`} className="muted">Still tight on {DAYS[x.weekday]}: {x.text.charAt(0).toLowerCase() + x.text.slice(1)}.</li>)}
+        {option.droppedFocus > 0 && <li className="muted">Fine-tuning on {option.droppedFocus === 1 ? 'one day' : `${option.droppedFocus} days`} (muscle parts and training style) will be reset.</li>}
         {option.dropped > 0 && <li className="muted">Exercises you added or removed on {option.dropped === 1 ? 'one day' : `${option.dropped} days`} can’t move with it and will be reset.</li>}
       </ul>
       <button type="button" className="secondary small" onClick={onUse}>Use this week</button>

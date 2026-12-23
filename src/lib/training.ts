@@ -4,9 +4,9 @@ import { LIMITATION_BY_ID, type Limitation } from '../data/limitations'
 import { POSTURE_GOAL_BY_ID, type PostureGoal, type PostureGoalId } from '../data/mobility'
 import {
   ACCESS, canDo, CONDITION_TRAINING, DAY_PART_LABEL, EXERCISE_BY_ID, EXERCISES, EXTRA_DAYS, FUEL, gearOf, isLift, isLiftDay, kindOf, MUSCLE_LABEL, MUSCLES, VTAPER,
-  REGION_LABEL, type DayPart, type EquipmentId, type Exercise, type ExerciseKind, type ExtraDay, type LiftDay, type Muscle, type Region, type Stress, type TrainingGoal,
+  REGION_LABEL, type DayPart, type EquipmentId, type Exercise, type ExerciseKind, type ExtraDay, type HeadId, HEADS, type LiftDay, MUSCLE_DAYS, type Muscle, type Region, type Stress, type TrainingGoal,
 } from '../data/training'
-import type { Activity, AppState, BodyCheckIn, FitnessSettings, Profile, StretchFocus, TrainingPlace } from '../types'
+import type { Activity, AppState, BodyCheckIn, FiberStyle, FitnessSettings, Profile, StretchFocus, TrainingPlace } from '../types'
 import { hasCondition } from './conditions'
 import { computeTargets, lbToKg } from './energy'
 import { servingTotals } from './nutrition'
@@ -22,7 +22,19 @@ export const DAY_MUSCLES: Record<LiftDay, Muscle[]> = {
   push: ['chest', 'shoulders', 'triceps'],
   pull: ['back', 'shoulders', 'biceps', 'abs'],
   legs: ['quads', 'hamstrings', 'glutes', 'calves'],
+  chest: ['chest'], back: ['back'], shoulders: ['shoulders'], biceps: ['biceps'], triceps: ['triceps'],
+  quads: ['quads'], hamstrings: ['hamstrings'], glutes: ['glutes'], calves: ['calves'],
+  // Obliques count with the abs in weekly sets; what differs is the exercises (see OBLIQUES).
+  core: ['abs'], abs: ['abs'], obliques: ['abs'],
 }
+
+/** Muscles picked by name for a day, so they always get an exercise of their own. */
+const askedFor = (parts: DayPart[]) =>
+  new Set([...MUSCLE_DAYS.filter((x) => parts.includes(x.id)).map((x) => DAY_MUSCLES[x.id][0]), ...(parts.includes('core') ? (['abs'] as Muscle[]) : [])])
+/** Core exercises that work mostly the sides of the waist. */
+export const OBLIQUES = ['side_plank', 'pallof', 'woodchop']
+/** Which part of the core a day asks for by name. */
+const coreParts = (parts: DayPart[]) => ({ abs: parts.includes('core') || parts.includes('abs'), obliques: parts.includes('core') || parts.includes('obliques') })
 
 /** Muscles a lifting day trains: everything on a full-body day, else every part's muscles, in a sensible order. */
 export function dayMuscles(parts: LiftDay[]): Muscle[] {
@@ -128,6 +140,8 @@ export interface PlannedExercise {
   label?: string
   /** Interval reps for the lap/break timer. */
   interval?: IntervalSpec
+  /** The part of the muscle you asked this exercise to target. */
+  head?: HeadId
 }
 
 /** A stretch, yoga or balance part of a day, or a short cool-down after lifting. */
@@ -180,11 +194,20 @@ const isPregnant = (p: Profile) => p.meds.pregnant
 const activeConditionTraining = (p: Profile) =>
   CONDITION_TRAINING.filter((c) => (c.condition === 'pregnant' ? isPregnant(p) : c.condition === 'diabetesMeds' ? p.meds.diabetesMeds : hasCondition(p, c.condition)))
 
-function prescription(e: Exercise, f: FitnessSettings, minRir: number, firstCompound: boolean): Pick<PlannedExercise, 'reps' | 'rir' | 'rest'> {
+function prescription(e: Exercise, f: FitnessSettings, minRir: number, firstCompound: boolean, fiber?: { style?: FiberStyle; careful: boolean }): Pick<PlannedExercise, 'reps' | 'rir' | 'rest'> {
   const fresh = f.experience === 'new'
   // Moving your own body weight (on the floor or in suspension straps): progress with reps and harder versions.
   const loadless = e.gear.every((g) => g === 'bodyweight' || g === 'suspension')
   if (e.isometric) return { reps: HOLDS[e.id] ?? '30–60 s hold', rir: '—', rest: '1–2 min' }
+  if (fiber?.style === 'fast') {
+    const rir = Math.max(minRir, fiber.careful ? 2 : 1)
+    const reps = loadless ? '6–10' : fiber.careful ? (e.compound ? '6–8' : '8–10') : e.compound ? '4–6' : '6–8'
+    return { reps, rir: `${rir}–${rir + 1}`, rest: e.compound ? '3–5 min' : '2–3 min' }
+  }
+  if (fiber?.style === 'slow') {
+    const rir = Math.max(minRir, fiber.careful ? 1 : 0)
+    return { reps: e.compound && !loadless ? '15–20' : '20–30', rir: `${rir}–${rir + 1}`, rest: '1–2 min' }
+  }
   if (e.compound) {
     if (f.goal === 'strength' && firstCompound && !loadless) return { reps: '3–6', rir: '2–3', rest: '3–5 min' }
     const rir = Math.max(minRir, fresh || f.goal === 'health' ? 2 : 1)
@@ -406,11 +429,13 @@ export function buildProgram(f: FitnessSettings, p: Profile): Program {
     }
     if (kind === 'yoga') {
       const n = Math.max(3, Math.floor(extraMin / ITEM_MIN.yoga))
+      const plan = stretchFocusPlan(f.stretchFocus?.[String(weekday)], dayMusclesList.length ? dayMusclesList : dayMuscles(liftParts[(weekday + 6) % 7]), n)
       const poses = usableAll.filter((e) => kindOf(e) === 'yoga')
       const order = (e: Exercise) => poses.indexOf(e)
       // One balance pose, then poses for your regions, then the rest taking turns across the week.
       const balancePose = poses.filter((e) => e.stress?.includes('balance'))[occ % Math.max(1, poses.filter((e) => e.stress?.includes('balance')).length)]
-      const forFocus = poses.filter((e) => e.regions?.some((r) => focus.includes(r)) && e !== balancePose)
+      const hits = (rs: Region[]) => poses.filter((e) => e.regions?.some((r) => rs.includes(r)) && e !== balancePose)
+      const forFocus = unique([...hits(plan.regions), ...hits(focus)])
       const others = poses.filter((e) => e !== balancePose && !forFocus.includes(e))
       const rotated = [...others.slice(occ % Math.max(1, others.length)), ...others.slice(0, occ % Math.max(1, others.length))]
       const chosen = unique([...(balancePose ? [balancePose] : []), ...forFocus, ...rotated]).slice(0, n).sort((a, b) => order(a) - order(b))
@@ -419,7 +444,7 @@ export function buildProgram(f: FitnessSettings, p: Profile): Program {
         const e = swapped(picked, [...items, ...taken])
         items.push(holdLine(e, e !== picked ? { swappedFrom: picked.id } : {}))
       }
-      return { kind, title: 'Yoga', minutes: blockMinutes(items), items }
+      return { kind, title: plan.title.replace('Stretch', 'Yoga'), minutes: blockMinutes(items), items }
     }
     if (kind === 'cardio' || kind === 'hiit') {
       const moves = usableAll.filter((e) => kindOf(e) === 'cardio')
@@ -440,11 +465,13 @@ export function buildProgram(f: FitnessSettings, p: Profile): Program {
       const run = runOf(f.run, f.experience, f.weightUnit)
       const jog = moves.find((e) => e.id === 'jog')
       const canRun = !!jog
+      const type = kind === 'cardio' ? f.cardioType?.[String(weekday)] : undefined
+      const fixed = type && { walk: 'brisk_walk', stairs: 'stair_climb', bike: 'steady_bike', row: 'steady_row', easy: '', long: '', tempo: '' }[type]
       const session = kind === 'hiit'
         ? hiitSession(run, occ, { canRun })
-        : cardioSession(run, occ, { canRun, easyOnly: heart }, extraMin)
+        : cardioSession(run, occ, { canRun, easyOnly: heart }, extraMin, type)
       const exerciseFor = (move: RunPart['move']): Exercise =>
-        move === 'walk' ? pickFirst(['brisk_walk', 'march_in_place'])
+        fixed ? EXERCISE_BY_ID[fixed] : move === 'walk' ? pickFirst(['brisk_walk', 'march_in_place'])
           : jog ?? (move === 'hard' ? pickFirst(['stair_climb', 'high_knees', 'march_in_place']) : pickFirst(['stair_climb', 'brisk_walk', 'march_in_place']))
       const items = session.parts.map((part) => holdLine(exerciseFor(part.move), {
         label: part.label, hold: part.dose, reps: part.dose, sets: 1,
@@ -471,18 +498,25 @@ export function buildProgram(f: FitnessSettings, p: Profile): Program {
 
   /** Which of its days each thinly spread muscle is on. */
   const visit = {} as Record<Muscle, number>
+  const fiberFor = (weekday: number, m: Muscle) => {
+    const day = f.liftFocus?.[String(weekday)]
+    return { style: day?.muscles?.[m]?.fiber ?? day?.fiber, careful: f.experience === 'new' || minRir > 0 || limits.length > 0 }
+  }
   const sessions: Session[] = []
   week.forEach((parts, weekday) => {
     if (!parts.length) return
     const lifts = parts.filter(isLiftDay)
     const extras = parts.filter((x): x is ExtraDay => !isLiftDay(x))
     const muscles = dayMuscles(lifts)
+    const asked = askedFor(lifts)
     const list: PlannedExercise[] = []
     const credit = {} as Record<Muscle, number>
-    const add = (picked: Exercise, sets: number, m: Muscle) => {
+    const fine = f.liftFocus?.[String(weekday)]
+    const add = (picked: Exercise, sets: number, m: Muscle, head?: HeadId) => {
       const e = swapped(picked, list)
       const firstCompound = e.compound && !list.some((x) => x.exercise.compound)
-      list.push({ exercise: e, sets, for: m, ...(e !== picked ? { swappedFrom: picked.id } : {}), ...prescription(e, f, e.compound ? minRir : 0, firstCompound) })
+      list.push({ exercise: e, sets, for: m, ...(e !== picked ? { swappedFrom: picked.id } : {}), ...(head && HEADS[e.id]?.prime.includes(head) ? { head } : {}),
+        ...prescription(e, f, e.compound ? minRir : 0, firstCompound, fiberFor(weekday, m)) })
       for (const q of e.primary) credit[q] = (credit[q] ?? 0) + sets
       for (const q of e.secondary) credit[q] = (credit[q] ?? 0) + sets / 2
     }
@@ -493,7 +527,11 @@ export function buildProgram(f: FitnessSettings, p: Profile): Program {
     for (const m of order) {
       const days = Math.max(1, hits[m])
       let want = targets[m] / days
-      if (want < 1.5) {
+      const heads = (fine?.muscles?.[m]?.heads ?? []).filter((h) => usable.some((e) => HEADS[e.id]?.prime.includes(h)))
+      const picked = asked.has(m) || heads.length > 0
+      if (picked) {
+        want = Math.max(want, 2)
+      } else if (want < 1.5) {
         // Too few weekly sets for every one of its days: give it 2 or so on fewer, evenly spaced
         // days, staggered between muscles so no session ends up empty.
         const visits = Math.max(1, Math.min(days, Math.round(targets[m] / 2)))
@@ -505,10 +543,31 @@ export function buildProgram(f: FitnessSettings, p: Profile): Program {
       const big = ['quads', 'back', 'chest', 'hamstrings', 'glutes'].includes(m)
       // Big muscles always get one direct exercise on their days; helper credit alone isn't enough.
       const direct = list.some((x) => x.exercise.primary.includes(m))
-      if (remaining < 1.5 && !(big && !direct && want >= 2)) continue
+      if (remaining < 1.5 && !heads.length && !((big || picked) && !direct && want >= 2)) continue
       remaining = Math.max(remaining, 2)
       const occurrence = (seen[m] = (seen[m] ?? 0) + 1) - 1
-      const pool = usable.filter((e) => e.primary[0] === m && !list.some((x) => x.exercise.id === e.id))
+      if (heads.length) {
+        // One exercise for each part picked, up to three a day; with more, they take turns.
+        const from = (occurrence * 3) % heads.length
+        const now = heads.length <= 3 ? heads : [...heads.slice(from), ...heads.slice(0, from)].slice(0, 3)
+        const each = Math.max(2, Math.min(4, Math.round(remaining / now.length)))
+        for (const h of now) {
+          if (list.some((x) => x.head && HEADS[x.exercise.id]?.prime[0] === h)) continue
+          const rank = (e: Exercise) => HEADS[e.id].prime.indexOf(h) + (e.primary[0] === m ? 0 : 10)
+          const options = usable.filter((e) => HEADS[e.id]?.prime.includes(h) && !list.some((x) => x.exercise.id === e.id))
+          const best = Math.min(...options.map(rank))
+          const top = options.filter((e) => rank(e) === best)
+          if (top.length) add(top[occurrence % top.length], each, m, h)
+        }
+        continue
+      }
+      const all = usable.filter((e) => e.primary[0] === m && !list.some((x) => x.exercise.id === e.id))
+      const core = m === 'abs' ? coreParts(lifts) : { abs: false, obliques: false }
+      const sides = all.filter((e) => OBLIQUES.includes(e.id))
+      const front = all.filter((e) => !OBLIQUES.includes(e.id))
+      // Abs, obliques or both, as picked; both means one exercise for each.
+      const part = core.abs ? front : core.obliques ? sides : all
+      const pool = part.length ? part : all
       const compounds = pool.filter((e) => e.compound)
       const isolations = pool.filter((e) => !e.compound)
       // A preset's favorite exercises come first, rotating across the week.
@@ -520,7 +579,9 @@ export function buildProgram(f: FitnessSettings, p: Profile): Program {
       const s1 = Math.max(2, Math.min(4, Math.round(remaining > 4.5 ? remaining / 2 : remaining)))
       add(first, s1, m)
       remaining -= s1
-      if (remaining >= 1.5) {
+      if (core.abs && core.obliques && sides.length && front.length) {
+        add(sides[occurrence % sides.length], Math.max(2, Math.min(4, Math.round(remaining))), m)
+      } else if (remaining >= 1.5) {
         // A different movement for the second pick: an isolation if there is one (Fonseca 2014).
         const likedOther = liked.filter((e) => e.id !== first.id)
         const others = isolations.filter((e) => e.id !== first.id)
@@ -537,7 +598,8 @@ export function buildProgram(f: FitnessSettings, p: Profile): Program {
       const items = stretchPick(regionOrder(occ, 2), 2, occ, ['mobility'], blocks.flatMap((b) => b.items))
       if (items.length) blocks.push({ kind: 'cooldown', title: 'Cool-down stretches', minutes: blockMinutes(items), items })
     }
-    const name = [...(lifts.includes('full') ? (['full'] as DayPart[]) : lifts), ...extras].map((x) => DAY_PART_LABEL[x]).join(' + ')
+    const liftNames = (lifts.includes('full') ? (['full'] as DayPart[]) : lifts).map((x) => DAY_PART_LABEL[x])
+    const name = [...(liftNames.length > 4 ? [...liftNames.slice(0, 3), `${liftNames.length - 3} more`] : liftNames), ...extras.map((x) => DAY_PART_LABEL[x])].join(' + ')
     sessions.push({ weekday, name, parts, exercises: list, blocks, minutes: 0 })
   })
 
@@ -630,7 +692,7 @@ export function buildProgram(f: FitnessSettings, p: Profile): Program {
       const all = [...s.exercises, ...s.blocks.flatMap((b) => b.items)]
       if (all.some((x) => x.exercise.id === id)) continue
       if (isLift(e)) {
-        s.exercises.push({ exercise: e, sets: e.compound ? 3 : 2, for: e.primary[0], added: true, ...prescription(e, f, e.compound ? minRir : 0, false) })
+        s.exercises.push({ exercise: e, sets: e.compound ? 3 : 2, for: e.primary[0], added: true, ...prescription(e, f, e.compound ? minRir : 0, false, fiberFor(s.weekday, e.primary[0])) })
       } else {
         const kind: Block['kind'] = kindOf(e) === 'yoga' ? 'yoga' : kindOf(e) === 'balance' ? 'balance' : kindOf(e) === 'bone' ? 'bone' : kindOf(e) === 'cardio' ? 'cardio' : 'stretch'
         const block = s.blocks.find((b) => b.kind === kind) ?? s.blocks.find((b) => b.kind === 'cooldown')
@@ -653,8 +715,8 @@ export function buildProgram(f: FitnessSettings, p: Profile): Program {
       const cut = [...s.exercises].filter((x) => x.sets > 2 && !keep(x)).sort((a, b) => Number(pri(a)) - Number(pri(b)) || b.sets - a.sets)[0]
       if (cut) { cut.sets--; trimmed = true; continue }
       // Everything at 2 sets: drop the last non-priority extra exercise for a muscle that has two.
-      const extras = s.exercises.filter((x, i) => !keep(x) && s.exercises.findIndex((y) => y.for === x.for) !== i)
-      const drop = extras.sort((a, b) => Number(pri(a)) - Number(pri(b)))[0] ?? [...s.exercises].reverse().find((x) => !pri(x) && !keep(x))
+      const extras = s.exercises.filter((x, i) => !keep(x) && !x.head && !(x.for === 'abs' && coreParts(s.parts).abs && coreParts(s.parts).obliques) && s.exercises.findIndex((y) => y.for === x.for) !== i)
+      const drop = extras.sort((a, b) => Number(pri(a)) - Number(pri(b)))[0] ?? [...s.exercises].reverse().find((x) => !pri(x) && !keep(x) && !x.head && !(x.for && askedFor(s.parts).has(x.for)))
       if (!drop) break
       s.exercises.splice(s.exercises.indexOf(drop), 1)
       trimmed = true

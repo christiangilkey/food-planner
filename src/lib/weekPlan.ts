@@ -1,9 +1,10 @@
 import type { Claim } from '../data/conditions'
 import { isLiftDay, MUSCLES, type DayPart, type LiftDay, type Muscle, type TrainingGoal } from '../data/training'
-import type { DayEdit, FitnessSettings, Profile } from '../types'
+import type { CardioType, DayEdit, LiftFocus, FitnessSettings, Profile } from '../types'
 import { analyzeWeek, CLAIMS, LIMITS, recoveryWindows, type DayLoad, type LoadContext, type Strain } from './muscleLoad'
 import { DAYS } from './plan-utils'
-import { buildProgram, dayMuscles, FIXED, muscleList, SPLITS, weekLayout, type Program } from './training'
+import { isMuscleDay, moveCardioTypes, sorted } from './dayParts'
+import { buildProgram, DAY_MUSCLES, dayMuscles, FIXED, muscleList, SPLITS, weekLayout, type Program } from './training'
 
 /**
  * Checks the rest between training days, and suggests better weeks for the person's goal.
@@ -67,9 +68,17 @@ export interface RestIssue {
   claim: PlanClaim
 }
 
-const LEG_PARTS: DayPart[] = ['legs', 'lower', 'full']
-const hasLegs = (day: DayPart[]) => day.some((x) => LEG_PARTS.includes(x))
-const hasLifts = (day: DayPart[]) => day.some(isLiftDay)
+const LEGS: Muscle[] = ['quads', 'hamstrings', 'glutes']
+const hasLegs = (day: DayPart[]) => dayMuscles(day.filter(isLiftDay)).some((m) => LEGS.includes(m))
+/** Quick work for a small muscle, which doesn't make a day a full lifting day by itself. */
+const CORE_PARTS: DayPart[] = ['core', 'abs', 'obliques']
+const SMALL: DayPart[] = [...CORE_PARTS, 'biceps', 'triceps', 'calves']
+/** The lifts that suggestions may move. Core stays where it is, and so does a day of only small muscles. */
+const mainLifts = (day: DayPart[]): LiftDay[] => {
+  const lifts = day.filter(isLiftDay)
+  return lifts.some((x) => !SMALL.includes(x)) ? lifts.filter((x) => !CORE_PARTS.includes(x)) : []
+}
+const hasLifts = (day: DayPart[]) => mainLifts(day).length > 0
 
 /** Muscles trained again too soon, day by day, and intervals that share a day with leg work. */
 export function restIssues(program: Program, loads: Map<number, DayLoad>): RestIssue[] {
@@ -105,37 +114,44 @@ export function restIssues(program: Program, loads: Map<number, DayLoad>): RestI
 
 // ---------- Moving a day's own exercise changes along with it ----------
 
-const liftKey = (day: DayPart[]) => day.filter(isLiftDay).sort().join('+')
+const liftKey = (day: DayPart[]) => mainLifts(day).sort().join('+')
 
 /**
  * Exercise changes belong to a weekday. When its lifts move to another day the changes go with
  * them; changes to lifts the new week no longer has are dropped, and counted.
  */
 export function moveDayEdits(from: DayPart[][], to: DayPart[][], edits: Record<string, DayEdit> | undefined): { edits: Record<string, DayEdit>; dropped: number } {
-  const out: Record<string, DayEdit> = {}
+  const real = Object.fromEntries(Object.entries(edits ?? {}).filter(([, e]) => e.add?.length || e.remove?.length))
+  const { moved, dropped } = moveWithLifts(from, to, real)
+  return { edits: moved, dropped: dropped.length }
+}
+
+/** Anything saved per weekday that belongs to that day's lifts, moved along with them. */
+function moveWithLifts<T>(from: DayPart[][], to: DayPart[][], saved: Record<string, T> | undefined): { moved: Record<string, T>; dropped: number[] } {
+  const out: Record<string, T> = {}
   const used = new Set<number>()
-  const waiting: [number, DayEdit][] = []
-  for (const [key, edit] of Object.entries(edits ?? {})) {
+  const waiting: [number, T][] = []
+  for (const [key, edit] of Object.entries(saved ?? {})) {
     const wd = Number(key)
-    if (!from[wd] || !(edit.add?.length || edit.remove?.length)) continue
+    if (!from[wd]) continue
     if (liftKey(from[wd]) === liftKey(to[wd])) {
       out[key] = edit
       used.add(wd)
     } else waiting.push([wd, edit])
   }
-  let dropped = 0
+  const dropped: number[] = []
   for (const [wd, edit] of waiting) {
     const kind = liftKey(from[wd])
     // Prefer a day whose lifts changed, so a day that kept its lifts also keeps having no changes.
     const same = to.map((_, i) => i).filter((i) => kind && !used.has(i) && liftKey(to[i]) === kind)
     const target = same.find((i) => liftKey(from[i]) !== kind) ?? same[0]
-    if (target === undefined) dropped++
+    if (target === undefined) dropped.push(wd)
     else {
       out[String(target)] = edit
       used.add(target)
     }
   }
-  return { edits: out, dropped }
+  return { moved: out, dropped }
 }
 
 // ---------- Scoring a week ----------
@@ -325,8 +341,12 @@ export interface WeekOption {
   title: string
   week: DayPart[][]
   dayEdits: Record<string, DayEdit>
+  cardioType: Record<string, CardioType>
+  liftFocus: Record<string, LiftFocus>
   /** Days whose own exercise changes can't be kept. */
   dropped: number
+  /** Days whose fine-tuning (muscle parts, training style) can't be kept. */
+  droppedFocus: number
   /** Weekdays that change. */
   changed: number[]
   reasons: string[]
@@ -381,8 +401,8 @@ const groupOf = (c: { same: boolean; newSplit: boolean }) => (c.same ? 0 : 2) + 
  */
 export function suggestWeeks(f: FitnessSettings, p: Profile, context: LoadContext): WeekAdvice | null {
   if (f.customProgram) return null
-  const old = weekLayout(f)
-  const own = old.map((d) => d.filter(isLiftDay)).filter((d) => d.length)
+  const old = weekLayout(f).map(sorted)
+  const own = old.map(mainLifts).filter((d) => d.length)
   const n = own.length
   if (!n) return null
   const claims: PlanClaim[] = [PLAN_CLAIMS.rest, FREQUENCY_CLAIMS[f.goal]]
@@ -398,7 +418,7 @@ export function suggestWeeks(f: FitnessSettings, p: Profile, context: LoadContex
   const ctx: LoadContext = { ...context, todayWeekday: -1 }
   const windows = recoveryWindows(ctx)
   const ownDays = old.map((d, i) => (hasLifts(d) ? i : -1)).filter((i) => i >= 0)
-  const base = old.map((d) => d.filter((x) => !isLiftDay(x)))
+  const base = old.map((d) => d.filter((x) => !mainLifts(d).some((y) => y === x)))
   const allDays = daySets(n)
 
   // Stage 1: a quick score for every order on every set of days; the best few of each split go on.
@@ -414,7 +434,7 @@ export function suggestWeeks(f: FitnessSettings, p: Profile, context: LoadContex
         const keep = same ? 2 : 3
         const rough = quickScore(days, muscles, windows, f.goal)
         if (list.length === keep && rough <= list[keep - 1].quick) continue
-        const week = base.map((d, i): DayPart[] => (days.includes(i) ? [...order[days.indexOf(i)], ...d] : [...d]))
+        const week = base.map((d, i): DayPart[] => (days.includes(i) ? sorted([...order[days.indexOf(i)], ...d.filter((x) => CORE_PARTS.includes(x) || !isMuscleDay(x) || !muscles[days.indexOf(i)].includes(DAY_MUSCLES[x][0]))]) : [...d]))
         const quick = rough - changeCost(old, week, si > 0)
         if (list.length === keep && quick <= list[keep - 1].quick) continue
         list.push({ week, same, newSplit: si > 0, quick })
@@ -435,12 +455,14 @@ export function suggestWeeks(f: FitnessSettings, p: Profile, context: LoadContex
       const changed = week.map((d, i) => (d.join() !== old[i].join() ? i : -1)).filter((i) => i >= 0)
       if (!changed.length) continue
       const { edits, dropped } = moveDayEdits(old, week, f.dayEdits)
-      const next = evaluate({ ...f, layout: 'custom', week, dayEdits: edits }, p, week, ctx)
+      const { moved: liftFocus, dropped: lost } = moveWithLifts(old, week, f.liftFocus)
+      const cardioType = moveCardioTypes(old, week, f.cardioType)
+      const next = evaluate({ ...f, layout: 'custom', week, dayEdits: edits, cardioType, liftFocus }, p, week, ctx)
       const score = next.score - changeCost(old, week, c.newSplit)
       if (score < now.score + MARGIN || score <= (best.get(group)?.score ?? -Infinity)) continue
       const reasons = reasonsFor(f, now, next)
       if (!reasons.length) continue
-      best.set(group, { sameDays: c.same, newSplit: c.newSplit, title: TITLES[group], week, dayEdits: edits, dropped, changed, reasons, issues: next.issues, score })
+      best.set(group, { sameDays: c.same, newSplit: c.newSplit, title: TITLES[group], week, dayEdits: edits, cardioType, liftFocus, dropped, droppedFocus: lost.length, changed, reasons, issues: next.issues, score })
     }
   }
   // Smallest change first; each bigger change has to earn its place over the ones before it.
@@ -460,6 +482,7 @@ export function suggestWeeks(f: FitnessSettings, p: Profile, context: LoadContex
 
 /** The muscles a day type is really about, without the helpers it also touches. */
 const CORE: Record<LiftDay, Muscle[]> = {
+  ...DAY_MUSCLES,
   full: ['quads', 'back', 'chest', 'hamstrings', 'glutes'],
   upper: ['back', 'chest', 'shoulders'],
   lower: ['quads', 'hamstrings', 'glutes'],

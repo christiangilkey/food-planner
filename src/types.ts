@@ -1,3 +1,4 @@
+import type { HeadId } from './data/exercises'
 import type { DietTag } from './data/diets'
 import type { Access, DayPart, EquipmentId, Experience, ExtraDay, Layout, Muscle, Region, TrainingGoal } from './data/training'
 import type { PostureGoalId } from './data/mobility'
@@ -430,6 +431,10 @@ export interface FitnessSettings {
   dayEdits?: Record<string, DayEdit>
   /** What a day's stretch session concentrates on, keyed by weekday (0 = Monday); missing means your usual mix. */
   stretchFocus?: Record<string, StretchFocus>
+  /** Weekday (0 = Monday) → which parts of each muscle to target, and heavy or light work. */
+  liftFocus?: Record<string, LiftFocus>
+  /** Weekday (0 = Monday) → the type of cardio picked for that day. */
+  cardioType?: Record<string, CardioType>
   /** A private program loaded from a file on this phone; replaces the built week while set. */
   customProgram?: CustomProgram
   /** Running fitness and goal; sets the cardio and HIIT sessions. */
@@ -456,6 +461,15 @@ export interface RunSettings {
  * One day's stretch focus. Any mix of the three; empty means your usual, balanced session.
  * Stiff areas come first and get a second hold, then posture goals, then the muscles you trained.
  */
+/** A kind of steady cardio; without one, sessions vary with your running level. */
+export type CardioType = 'easy' | 'long' | 'tempo' | 'walk' | 'stairs' | 'bike' | 'row'
+
+/** Rep style: heavy and few reps, light and many, or the plan's usual mix. */
+export type FiberStyle = 'fast' | 'slow' | 'mixed'
+export interface MuscleFocus { heads?: HeadId[]; fiber?: FiberStyle }
+/** One day's fine-tuning: a style for the whole day, and per muscle its parts and own style. */
+export interface LiftFocus { fiber?: FiberStyle; muscles?: Partial<Record<Muscle, MuscleFocus>> }
+
 export interface StretchFocus {
   /** Stretch what you lifted that day, or the day before on a day without lifting. */
   workout?: boolean

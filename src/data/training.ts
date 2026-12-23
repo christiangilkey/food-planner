@@ -1,8 +1,8 @@
-import type { ConditionId, Evidence } from '../types'
+import type { ConditionId, Evidence, FiberStyle } from '../types'
 import type { Claim } from './conditions'
 import type { SourceId } from './sources'
 
-import type { Muscle } from './exercises'
+import type { HeadId, Muscle } from './exercises'
 
 // Exercises, equipment, muscles and muscle heads live in ./exercises; re-exported for existing imports.
 export * from './exercises'
@@ -26,20 +26,37 @@ export const EXPERIENCE: { id: Experience; label: string; detail: string }[] = [
 
 // ── How the week is laid out ───────────────────────────────
 
-/** A lifting day type. */
-export type LiftDay = 'full' | 'upper' | 'lower' | 'push' | 'pull' | 'legs'
+/** One muscle group picked by itself. */
+export type MuscleDay = Muscle | 'obliques'
+/** A lifting day type: a category that covers several muscles, or single muscle groups. */
+export type LiftDay = 'full' | 'upper' | 'lower' | 'push' | 'pull' | 'legs' | 'core' | MuscleDay
 /** A non-lifting day type; it can stand alone or be added to a lifting day. */
 export type ExtraDay = 'stretch' | 'yoga' | 'balance' | 'cardio' | 'hiit'
 export type DayPart = LiftDay | ExtraDay
 
-export const LIFT_DAYS: { id: LiftDay; label: string; detail: string }[] = [
+export const SPLIT_DAYS: { id: Exclude<LiftDay, MuscleDay>; label: string; detail: string }[] = [
   { id: 'full', label: 'Full body', detail: 'Every muscle group' },
   { id: 'upper', label: 'Upper body', detail: 'Chest, back, shoulders, arms' },
   { id: 'lower', label: 'Lower body', detail: 'Legs, glutes and abs' },
   { id: 'push', label: 'Push', detail: 'Chest, shoulders, triceps' },
   { id: 'pull', label: 'Pull', detail: 'Back, rear shoulders, biceps, abs' },
   { id: 'legs', label: 'Legs', detail: 'Quads, hamstrings, glutes, calves' },
+  { id: 'core', label: 'Core', detail: 'Abs and obliques; add it to any day' },
 ]
+export const MUSCLE_DAYS: { id: MuscleDay; label: string; detail: string }[] = [
+  { id: 'chest', label: 'Chest', detail: 'Presses and flyes' },
+  { id: 'back', label: 'Back', detail: 'Rows and pulldowns' },
+  { id: 'shoulders', label: 'Shoulders', detail: 'Presses and raises' },
+  { id: 'biceps', label: 'Biceps', detail: 'Curls' },
+  { id: 'triceps', label: 'Triceps', detail: 'Extensions and close presses' },
+  { id: 'quads', label: 'Quads', detail: 'Front of the thighs' },
+  { id: 'hamstrings', label: 'Hamstrings', detail: 'Back of the thighs' },
+  { id: 'glutes', label: 'Glutes', detail: 'Hips and buttocks' },
+  { id: 'calves', label: 'Calves', detail: 'Calf raises' },
+  { id: 'abs', label: 'Abs', detail: 'Crunches, leg raises and planks' },
+  { id: 'obliques', label: 'Obliques', detail: 'The sides of your waist: side planks, twists and presses that resist twisting' },
+]
+export const LIFT_DAYS: { id: LiftDay; label: string; detail: string }[] = [...SPLIT_DAYS, ...MUSCLE_DAYS]
 export const EXTRA_DAYS: { id: ExtraDay; label: string; detail: string }[] = [
   { id: 'stretch', label: 'Stretch', detail: 'Stretches for the regions you pick' },
   { id: 'yoga', label: 'Yoga', detail: 'A gentle flow of poses' },
@@ -50,7 +67,40 @@ export const EXTRA_DAYS: { id: ExtraDay; label: string; detail: string }[] = [
 export const isLiftDay = (p: DayPart): p is LiftDay => LIFT_DAYS.some((d) => d.id === p)
 export const DAY_PART_LABEL = Object.fromEntries([...LIFT_DAYS, ...EXTRA_DAYS].map((d) => [d.id, d.label])) as Record<DayPart, string>
 /** Short names for the week strip. */
-export const SHORT_PART: Record<DayPart, string> = { full: 'Full', upper: 'Upper', lower: 'Lower', push: 'Push', pull: 'Pull', legs: 'Legs', stretch: 'Stretch', yoga: 'Yoga', balance: 'Balance', cardio: 'Cardio', hiit: 'HIIT' }
+export const SHORT_PART: Record<DayPart, string> = { full: 'Full', upper: 'Upper', lower: 'Lower', push: 'Push', pull: 'Pull', legs: 'Legs', chest: 'Chest', back: 'Back', shoulders: 'Shldrs', biceps: 'Biceps', triceps: 'Triceps', quads: 'Quads', hamstrings: 'Hams', glutes: 'Glutes', calves: 'Calves', core: 'Core', abs: 'Abs', obliques: 'Obliqs', stretch: 'Stretch', yoga: 'Yoga', balance: 'Balance', cardio: 'Cardio', hiit: 'HIIT' }
+
+/** The parts of each muscle a day can target, most asked-for first. */
+export const MUSCLE_HEADS: Record<Muscle, HeadId[]> = {
+  chest: ['pec_upper', 'pec_mid', 'pec_lower'],
+  back: ['lats', 'traps_upper', 'traps_mid', 'traps_lower', 'rhomboids', 'teres_major', 'erectors'],
+  shoulders: ['delt_front', 'delt_side', 'delt_rear'],
+  biceps: ['biceps_long', 'biceps_short', 'brachialis', 'brachioradialis', 'forearms'],
+  triceps: ['triceps_long', 'triceps_lateral', 'triceps_medial'],
+  quads: ['rectus_femoris', 'vastus_lateralis', 'vastus_medialis', 'vastus_intermedius'],
+  hamstrings: ['biceps_femoris', 'semis'],
+  glutes: ['glute_max', 'glute_med'],
+  calves: ['gastrocnemius', 'soleus'],
+  abs: ['rectus_abdominis', 'obliques', 'transverse_abdominis', 'hip_flexors'],
+}
+
+export const FIBER_STYLES: { id: FiberStyle; label: string; detail: string }[] = [
+  { id: 'mixed', label: 'Balanced', detail: 'The usual mix of weights and reps for your goal' },
+  { id: 'fast', label: 'Fast-twitch', detail: 'Heavier weights, fewer reps, longer rests. Lift fast, lower with control' },
+  { id: 'slow', label: 'Slow-twitch', detail: 'Lighter weights, 15–30 reps, short rests, close to failure' },
+]
+
+export const TARGET_CLAIMS: Record<'heads' | 'fiber', Claim & { convention: string }> = {
+  fiber: {
+    text: 'You can’t train one fiber type alone: sets taken to failure use both, heavy or light. Pooled studies found no clear difference in which type grew. Heavier work may favor fast fibers and lighter work slow ones, but that is still uncertain.',
+    evidence: 'limited', sources: ['varovic_fiber', 'grgic_fiber', 'morton_fiber'],
+    convention: 'The rep ranges for each style are this app’s choice. Beginners, and anyone with a limitation, get slightly lighter fast-twitch work.',
+  },
+  heads: {
+    text: 'Exercises shift which part of a muscle works most, but none works one part alone. Using different exercises for a muscle is a good way to train all of it.',
+    evidence: 'limited', sources: ['fonseca'],
+    convention: 'Which part each exercise works most comes from this app’s exercise guide.',
+  },
+}
 
 /** Week layouts: the recommended split for your days, a fixed style, or your own days. */
 export type Layout = 'auto' | 'full' | 'upper_lower' | 'ppl' | 'custom'
