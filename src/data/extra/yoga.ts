@@ -11,7 +11,7 @@ const st = (...s: Stress[]) => ({ stress: s })
 
 // In flow order: standing poses first, then down to the floor.
 export const EX_YOGA: Exercise[] = [
-  pose('mountain_reach', 'Mountain pose with overhead reach', ['lats'], '5 slow breaths × 2', 'Stand tall, feet hip-width, and reach both arms overhead, growing tall without arching the lower back.'),
+  pose('mountain_reach', 'Mountain pose with overhead reach', ['lats', 'shoulders'], '5 slow breaths × 2', 'Stand tall, feet hip-width, and reach both arms overhead, growing tall without arching the lower back.'),
   pose('chair_pose', 'Chair pose', ['calves'], '5 breaths × 2', 'Sit back as if into a chair, weight in the heels, arms reaching forward or up.'),
   pose('warrior_two', 'Warrior II', ['adductors', 'hip_flexors'], '5 breaths each side', 'Wide stance, front knee bent over the ankle, back leg straight, arms out level with the shoulders.'),
   pose('triangle', 'Triangle pose', ['hamstrings', 'adductors', 'lats'], '5 breaths each side', 'Wide stance with straight legs; reach forward over the front leg, then tip down to rest a hand on the shin, top arm up.'),
@@ -21,7 +21,7 @@ export const EX_YOGA: Exercise[] = [
   pose('low_lunge', 'Low lunge', ['hip_flexors', 'quads'], '5 breaths each side', 'Back knee down, front knee over the ankle; sink the hips forward and lift the chest.', st('kneeling', 'floor')),
   pose('pigeon', 'Pigeon pose', ['glutes', 'hip_flexors'], '5–8 breaths each side', 'Front shin angled across the mat, back leg straight behind; fold forward over the front leg, with a cushion under the hip.', st('floor', 'deep_hip', 'deep_knee')),
   pose('child_pose', 'Child’s pose', ['lats', 'lower_back', 'glutes'], '5–8 breaths', 'Kneel, sit back toward your heels and walk your hands forward, forehead down.', st('floor', 'kneeling')),
-  pose('bridge_pose', 'Bridge pose', ['hip_flexors', 'chest'], '5 breaths × 2', 'On your back with knees bent, press through the feet to lift the hips and roll the shoulders under.', { supine: true, ...st('floor') }),
+  pose('bridge_pose', 'Bridge pose', ['hip_flexors', 'chest', 'shoulders'], '5 breaths × 2', 'On your back with knees bent, press through the feet to lift the hips and roll the shoulders under.', { supine: true, ...st('floor') }),
   pose('sphinx', 'Sphinx pose', ['lower_back', 'hip_flexors'], '5 breaths × 2', 'Lying face down, prop up on your forearms with the elbows under the shoulders and let the lower back gently arch.', st('floor', 'prone')),
   pose('seated_fold', 'Seated forward fold', ['hamstrings', 'lower_back'], '5–8 breaths', 'Sit with the legs straight and knees soft, and hinge forward from the hips toward the toes.', st('floor', 'spine_flexion')),
   pose('supine_twist', 'Lying twist', ['lower_back', 'glutes', 'chest'], '5 breaths each side', 'On your back, drop both bent knees to one side with the arms out wide, and look the other way.', { supine: true, ...st('floor', 'spine_twist') }),

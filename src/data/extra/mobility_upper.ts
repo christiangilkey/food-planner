@@ -14,6 +14,8 @@ export const EX_MOBILITY_UPPER: Exercise[] = [
   mob('chin_tucks', 'Chin tucks', ['neck'], '2 × 10, 3-second hold', 'Glide the head straight back to make a double chin, eyes level, and hold 3 seconds.'),
   mob('doorway_stretch', 'Doorway chest stretch', ['chest'], '2 × 30–60 s each side', 'Forearm on the door frame at shoulder height, step through until the front of the shoulder and chest stretch.'),
   mob('cross_body_stretch', 'Cross-body shoulder stretch', ['shoulders'], '2 × 30–60 s each side', 'Pull one straight arm across your chest at shoulder height, keeping the shoulder down.'),
+  mob('clasped_hands_stretch', 'Hands-behind-back shoulder stretch', ['shoulders', 'chest'], '2 × 30 s', 'Clasp your hands behind you, arms long, and lift them gently until the front of the shoulders stretches.', st('shoulder_deep')),
+  mob('side_shoulder_stretch', 'Behind-the-back arm pull', ['shoulders'], '2 × 30 s each side', 'Take one wrist behind your back and draw that arm gently toward the other side, shoulder down.'),
   mob('wall_angel', 'Wall angels', ['upper_back', 'chest'], '2 × 10 slow', 'Back, head and arms against a wall; slide the arms up and down without arching or losing contact.'),
   mob('thoracic_extension', 'Upper-back extension over a chair', ['upper_back'], '2 × 8 slow', 'Sit with the chair back at your shoulder blades, hands behind your head, and lean back over it, moving from the upper back.'),
   mob('open_book', 'Side-lying open book', ['upper_back', 'chest'], '2 × 8 each side', 'Lie on your side, knees bent, arms out in front; sweep the top arm open and follow it with your eyes, knees together.', st('floor', 'spine_twist')),
@@ -94,6 +96,16 @@ export const DIAGRAMS_MOBILITY_UPPER: Record<string, Diagram> = {
     // The far hand holds the near arm just above the elbow.
     end: { view: 'front', at: ['ankle', 111, G], arm: [-90, -90], arm2: [-10, 156] },
     labels: ['Stand tall', 'Pull across'],
+  },
+  clasped_hands_stretch: {
+    start: stand(100, { arm: [-16, -16] }),
+    end: stand(100, { arm: [-48, -48] }),
+    labels: ['Hands clasped behind', 'Lift gently'],
+  },
+  side_shoulder_stretch: {
+    start: { view: 'front', at: ['ankle', 111, G], arm: [8, 4] },
+    end: { view: 'front', at: ['ankle', 111, G], arm: [-20, -48], arm2: [-28, 14] },
+    labels: ['Stand tall', 'Pull behind you'],
   },
   wall_angel: {
     start: { view: 'front', at: ['ankle', 111, G], arm: [92, 180] },
@@ -195,6 +207,32 @@ export const FORM_MOBILITY_UPPER: Record<string, FormGuide> = {
     mistakes: ['Shrugging the shoulder toward the ear.', 'Turning the body to pull the arm further.', 'Pressing on the elbow joint itself or yanking the arm.'],
     easier: 'Let the arm sit a little below shoulder height and pull more gently.',
     harder: 'Press the arm lightly into your hand for 5 s, relax, then draw it a little further.',
+    stretches: [],
+  },
+  clasped_hands_stretch: {
+    setup: ['Stand tall, feet hip-width.', 'Clasp your hands behind your back, or hold a towel between them.'],
+    execution: [
+      'Straighten your arms without locking the elbows, and draw your shoulders back and down.',
+      'Lift your hands away from your back until the front of the shoulders feels a mild stretch.',
+      'Hold 30 s, lower slowly, and repeat once.',
+    ],
+    breathing: 'Breathe slowly and keep your ribs down as you breathe out.',
+    mistakes: ['Bending forward or arching the low back to get the hands higher.', 'Letting the shoulders roll forward.', 'Pushing into a pinch at the front of the shoulder.'],
+    easier: 'Hold a towel with your hands wider apart, and lift less.',
+    harder: 'Bring your hands closer together, or lift them a little higher.',
+    stretches: [],
+  },
+  side_shoulder_stretch: {
+    setup: ['Stand or sit tall, shoulders relaxed.', 'Put one arm behind your back and hold its wrist with the other hand.'],
+    execution: [
+      'Gently draw the arm across behind you until the outside of that shoulder feels a mild stretch.',
+      'Keep that shoulder down and your chest facing forward.',
+      'Hold 30 s, then switch; twice each side.',
+    ],
+    breathing: 'Breathe slowly; let the shoulder drop as you breathe out.',
+    mistakes: ['Shrugging the shoulder.', 'Twisting your body to pull further.', 'Yanking on the wrist.'],
+    easier: 'Hold a towel between your hands and pull on that.',
+    harder: 'Tilt your head gently away from the arm to stretch the side of the neck too.',
     stretches: [],
   },
   wall_angel: {
@@ -299,6 +337,8 @@ export const HEADS_MOBILITY_UPPER: Record<string, HeadSpec> = {
   chin_tucks: { prime: ['neck_flexors'], assist: ['erectors'], note: 'The deep neck flexors draw the head back over the shoulders while the back of the neck lengthens.' },
   doorway_stretch: { prime: ['pec_mid', 'pec_minor', 'delt_front'], assist: ['traps_lower', 'rhomboids'], note: 'With the elbow at shoulder height the middle chest and pec minor stretch most.' },
   cross_body_stretch: { prime: ['delt_rear', 'rotator_cuff'], assist: ['traps_lower'], note: 'Stretches the back of the shoulder, including the infraspinatus and teres minor.' },
+  clasped_hands_stretch: { prime: ['delt_front', 'pec_mid'], assist: ['rhomboids', 'traps_mid'], note: 'Taking the arms behind the body lengthens the front of the shoulder and the chest.' },
+  side_shoulder_stretch: { prime: ['delt_side', 'rotator_cuff'], assist: ['traps_lower'], note: 'Drawing the arm across behind the body stretches the outside of the shoulder.' },
   wall_angel: {
     prime: ['traps_lower', 'traps_mid'], assist: ['serratus', 'rhomboids', 'rotator_cuff'], stabilize: ['rectus_abdominis', 'transverse_abdominis'],
     note: 'The lower traps and serratus turn the shoulder blades up as the arms rise; the abs keep the low back on the wall.',

@@ -160,8 +160,8 @@ export type Region =
 
 export const REGIONS: { id: Region; label: string; detail: string }[] = [
   { id: 'neck', label: 'Neck', detail: 'Sides and back of the neck' },
-  { id: 'chest', label: 'Chest', detail: 'Chest and the front of the shoulders' },
-  { id: 'shoulders', label: 'Back of the shoulders', detail: 'Rear shoulder and rotator cuff' },
+  { id: 'chest', label: 'Chest', detail: 'Chest, with some front of the shoulders' },
+  { id: 'shoulders', label: 'Shoulders', detail: 'Front, side and back of the shoulders' },
   { id: 'upper_back', label: 'Upper back', detail: 'Between and around the shoulder blades' },
   { id: 'lats', label: 'Lats and sides', detail: 'Sides of the back, for reaching overhead' },
   { id: 'lower_back', label: 'Lower back', detail: 'Lower back and the sides of the waist' },

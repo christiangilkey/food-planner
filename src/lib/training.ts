@@ -351,6 +351,9 @@ export function adaptationsFor(e: Exercise, f: FitnessSettings, p: Profile): str
 /** Regions a general stretch session covers when you haven't picked any. */
 const DEFAULT_REGIONS: Region[] = ['hip_flexors', 'hamstrings', 'chest', 'upper_back', 'glutes', 'calves', 'lats', 'quads', 'adductors', 'lower_back']
 
+/** The stretches for each side of the shoulder, so picking Shoulders covers all of it. */
+const SHOULDER_PARTS = [['clasped_hands_stretch', 'bridge_pose'], ['side_shoulder_stretch'], ['cross_body_stretch', 'thread_needle']]
+
 const unique = <T,>(xs: T[]) => [...new Set(xs)]
 
 /** A short name for a posture goal in a session title: the label without its aside. */
@@ -365,8 +368,13 @@ export function stretchFocusPlan(focus: StretchFocus | undefined, trained: Muscl
   const areas = unique(focus?.regions ?? [])
   const goals = unique(focus?.goals ?? []).filter((id) => POSTURE_GOAL_BY_ID[id])
   const workout = !!focus?.workout && trained.length > 0
+  // Shoulders get up to three: front, side and back. One place is kept for a posture goal.
+  const room = n - (areas.length - 1) - (goals.length ? 1 : 0)
+  const shoulders = areas.includes('shoulders') ? Math.max(1, Math.min(3, room)) : 0
+  const others = areas.length - (shoulders ? 1 : 0)
+  const each = others * 2 + shoulders <= n ? 2 : 1
   const regions: Region[] = [
-    ...(areas.length && areas.length * 2 <= n ? areas.flatMap((r) => [r, r]) : areas),
+    ...areas.flatMap((r) => Array<Region>(r === 'shoulders' ? shoulders : each).fill(r)),
     ...goals.flatMap((id) => POSTURE_GOAL_BY_ID[id].stretch).filter((r) => !areas.includes(r)),
   ]
   if (workout) regions.push(...trained.flatMap((m) => MUSCLE_REGIONS[m]).filter((r) => !regions.includes(r)))
@@ -503,7 +511,11 @@ export function buildProgram(f: FitnessSettings, p: Profile, now = new Date()): 
     for (const r of regions) {
       if (out.length >= n) break
       const options = pool.filter((e) => e.regions?.includes(r) && ![...out, ...taken].some((x) => x.exercise.id === e.id || x.swappedFrom === e.id))
-      const picked = options[occ % Math.max(1, options.length)]
+      const missing = r === 'shoulders'
+        ? SHOULDER_PARTS.filter((ids) => !out.some((x) => ids.includes(x.exercise.id) || ids.includes(x.swappedFrom ?? ''))).flat() : []
+      const best = options.filter((e) => missing.includes(e.id))
+      const from = best.length ? best : options
+      const picked = from[occ % Math.max(1, from.length)]
       if (!picked) continue
       const e = swapped(picked, [...out, ...taken])
       out.push(holdLine(e, e !== picked ? { swappedFrom: picked.id } : {}))

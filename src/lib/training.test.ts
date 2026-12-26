@@ -394,7 +394,8 @@ describe('custom weeks, stretch, yoga and balance', () => {
       expect(stretchFocusPlan({}, ['chest'], 5)).toEqual({ regions: [], title: 'Stretch' })
     })
     it('a stiff spot comes first and gets a second hold when there is room', () => {
-      expect(stretchFocusPlan({ regions: ['shoulders'] }, [], 5).regions).toEqual(['shoulders', 'shoulders'])
+      expect(stretchFocusPlan({ regions: ['shoulders'] }, [], 5).regions).toEqual(['shoulders', 'shoulders', 'shoulders'])
+      expect(stretchFocusPlan({ regions: ['calves'] }, [], 5).regions).toEqual(['calves', 'calves'])
       // Three spots in a five-stretch session: one hold each, so none is left out.
       expect(stretchFocusPlan({ regions: ['neck', 'calves', 'wrists'] }, [], 5).regions).toEqual(['neck', 'calves', 'wrists'])
     })
@@ -413,10 +414,23 @@ describe('custom weeks, stretch, yoga and balance', () => {
     it('a stretch day shows its focus and starts with it', () => {
       const prog = buildProgram(fit({ layout: 'ppl', days: 3, extraDays: { stretch: 1 }, extraMin: 15, stretchFocus: { 6: { regions: ['shoulders'], goals: ['pelvic_tilt'] } } }), person())
       const block = prog.sessions.find((s) => s.weekday === 6)!.blocks.find((b) => b.kind === 'stretch')!
-      expect(block.title).toBe('Stretch · Back of the shoulders, Anterior pelvic tilt')
+      expect(block.title).toBe('Stretch · Shoulders, Anterior pelvic tilt')
       expect(block.items[0].exercise.regions).toContain('shoulders')
       const all = block.items.flatMap((x) => x.exercise.regions ?? [])
       expect(all).toEqual(expect.arrayContaining(['shoulders', 'hip_flexors']))
+    })
+    it('shoulders cover the front, side and back on every stretch day', () => {
+      const week: FitnessSettings['week'] = [['stretch'], ['stretch'], ['stretch'], ['stretch'], [], [], []]
+      const one = { regions: ['shoulders' as const] }
+      for (const extraMin of [10, 15]) {
+        const prog = buildProgram(fit({ layout: 'custom', week, extraMin, stretchFocus: { 0: one, 1: one, 2: one, 3: one } }), person())
+        for (const s of prog.sessions) {
+          const ids = s.blocks[0].items.map((x) => x.exercise.id)
+          for (const part of [['clasped_hands_stretch', 'bridge_pose'], ['side_shoulder_stretch'], ['cross_body_stretch', 'thread_needle']]) {
+            expect(ids.some((id) => part.includes(id)), `${extraMin} min, day ${s.weekday}: ${ids}`).toBe(true)
+          }
+        }
+      }
     })
     it('on a stretch-only day, matching the workout follows the day before', () => {
       const week: FitnessSettings['week'] = [['legs'], ['stretch'], [], [], [], [], []]
