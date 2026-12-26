@@ -31,7 +31,9 @@ export type MuscleDay = Muscle | 'obliques'
 /** A lifting day type: a category that covers several muscles, or single muscle groups. */
 export type LiftDay = 'full' | 'upper' | 'lower' | 'push' | 'pull' | 'legs' | 'core' | MuscleDay
 /** A non-lifting day type; it can stand alone or be added to a lifting day. */
-export type ExtraDay = 'stretch' | 'yoga' | 'balance' | 'cardio' | 'hiit'
+export type ExtraDay = 'stretch' | 'yoga' | 'balance' | 'cardio' | 'hiit' | StrikeArt
+/** Striking sessions: punches, and punches with kicks. */
+export type StrikeArt = 'boxing' | 'muaythai'
 export type DayPart = LiftDay | ExtraDay
 
 export const SPLIT_DAYS: { id: Exclude<LiftDay, MuscleDay>; label: string; detail: string }[] = [
@@ -63,11 +65,13 @@ export const EXTRA_DAYS: { id: ExtraDay; label: string; detail: string }[] = [
   { id: 'balance', label: 'Balance', detail: 'Steadiness drills, near a counter' },
   { id: 'cardio', label: 'Cardio', detail: 'Steady walking, stairs or jogging' },
   { id: 'hiit', label: 'HIIT', detail: 'Short hard intervals with easy recovery' },
+  { id: 'boxing', label: 'Boxing', detail: 'Training for harder, faster punches' },
+  { id: 'muaythai', label: 'Muay Thai', detail: 'Training for harder, faster kicks' },
 ]
 export const isLiftDay = (p: DayPart): p is LiftDay => LIFT_DAYS.some((d) => d.id === p)
 export const DAY_PART_LABEL = Object.fromEntries([...LIFT_DAYS, ...EXTRA_DAYS].map((d) => [d.id, d.label])) as Record<DayPart, string>
 /** Short names for the week strip. */
-export const SHORT_PART: Record<DayPart, string> = { full: 'Full', upper: 'Upper', lower: 'Lower', push: 'Push', pull: 'Pull', legs: 'Legs', chest: 'Chest', back: 'Back', shoulders: 'Shldrs', biceps: 'Biceps', triceps: 'Triceps', quads: 'Quads', hamstrings: 'Hams', glutes: 'Glutes', calves: 'Calves', core: 'Core', abs: 'Abs', obliques: 'Obliqs', stretch: 'Stretch', yoga: 'Yoga', balance: 'Balance', cardio: 'Cardio', hiit: 'HIIT' }
+export const SHORT_PART: Record<DayPart, string> = { full: 'Full', upper: 'Upper', lower: 'Lower', push: 'Push', pull: 'Pull', legs: 'Legs', chest: 'Chest', back: 'Back', shoulders: 'Shldrs', biceps: 'Biceps', triceps: 'Triceps', quads: 'Quads', hamstrings: 'Hams', glutes: 'Glutes', calves: 'Calves', core: 'Core', abs: 'Abs', obliques: 'Obliqs', stretch: 'Stretch', yoga: 'Yoga', balance: 'Balance', cardio: 'Cardio', hiit: 'HIIT', boxing: 'Boxing', muaythai: 'M. Thai' }
 
 /** The parts of each muscle a day can target, most asked-for first. */
 export const MUSCLE_HEADS: Record<Muscle, HeadId[]> = {

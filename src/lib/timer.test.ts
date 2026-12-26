@@ -55,6 +55,18 @@ describe('rest timer', () => {
 
 describe('interval timer', () => {
   beforeEach(() => { intervalClose() })
+  it('gives time to get ready before the first boxing round, then not again', () => {
+    intervalSetup({ reps: 3, workSec: 120, restSec: 60, restMode: 'walk', leadSec: 10, noun: 'round' }, 'box')
+    lapStart(0)
+    expect(getTimer().interval).toMatchObject({ phase: 'rest', rep: 1, endsAt: 10_000, laps: [] })
+    // Tapping again skips the countdown.
+    lapStart(4_000)
+    expect(getTimer().interval).toMatchObject({ phase: 'work', rep: 1, endsAt: 124_000 })
+    breakStart(124_000)
+    expect(getTimer().interval).toMatchObject({ phase: 'rest', rep: 2, endsAt: 184_000, laps: [120_000] })
+    lapStart(184_000)
+    expect(getTimer().interval).toMatchObject({ phase: 'work', rep: 2 })
+  })
   const spec = { reps: 2, workSec: 60, restSec: 30, restMode: 'jog' as const }
 
   it('runs a lap, then a break, then the next lap, then finishes', () => {

@@ -4,15 +4,17 @@ import { LIMITATION_BY_ID, type Limitation } from '../data/limitations'
 import { POSTURE_GOAL_BY_ID, type PostureGoal, type PostureGoalId } from '../data/mobility'
 import {
   ACCESS, canDo, CONDITION_TRAINING, DAY_PART_LABEL, EXERCISE_BY_ID, EXERCISES, EXTRA_DAYS, FUEL, gearOf, isLift, isLiftDay, kindOf, MUSCLE_LABEL, MUSCLES, VTAPER,
-  REGION_LABEL, type DayPart, type EquipmentId, type Exercise, type ExerciseKind, type ExtraDay, type HeadId, HEADS, type LiftDay, MUSCLE_DAYS, type Muscle, type Region, type Stress, type TrainingGoal,
+  REGION_LABEL, type DayPart, type EquipmentId, type Exercise, type ExerciseKind, type ExtraDay, type HeadId, HEADS, type LiftDay, MUSCLE_DAYS, type Muscle, type Region, type Stress, type StrikeArt, type TrainingGoal,
 } from '../data/training'
-import type { Activity, AppState, BodyCheckIn, FiberStyle, FitnessSettings, Profile, StretchFocus, TrainingPlace } from '../types'
+import { STRIKE_ARTS } from '../data/striking'
+import type { Activity, AppState, BodyCheckIn, DayEdit, FiberStyle, FitnessSettings, Profile, StretchFocus, StrikeType, TrainingPlace } from '../types'
 import { hasCondition } from './conditions'
 import { computeTargets, lbToKg } from './energy'
 import { servingTotals } from './nutrition'
 import { DAYS } from './plan-utils'
 import { formatTime, parseTime } from './schedule'
 import { cardioSession, hiitSession, runOf, type IntervalSpec, type RunPart } from './running'
+import { defaultType, strikeMinutes, strikeSession, strikeWeek } from './striking'
 import { analyzeSleep } from './sleep'
 
 export const DAY_MUSCLES: Record<LiftDay, Muscle[]> = {
@@ -87,10 +89,13 @@ export function weekLayout(f: FitnessSettings): DayPart[][] {
 /** How many days a week include lifting. */
 export const liftDayCount = (f: FitnessSettings) => weekLayout(f).filter((d) => d.some(isLiftDay)).length
 
+/** A session's name inside a sentence; Muay Thai keeps its capitals. */
+export const inSentence = (label: string) => (label === 'Muay Thai' ? label : label.toLowerCase())
+
 function layoutText(f: FitnessSettings, week: DayPart[][]): { name: string; why: string } {
   const n = clampDays(f.days)
   const extras = EXTRA_DAYS.map((d) => [d, week.filter((x) => x.includes(d.id)).length] as const).filter(([, c]) => c > 0)
-  const tail = extras.length ? ` + ${extras.map(([d, c]) => `${c > 1 ? `${c} ` : ''}${d.label.toLowerCase()}`).join(', ')}` : ''
+  const tail = extras.length ? ` + ${extras.map(([d, c]) => `${c > 1 ? `${c} ` : ''}${inSentence(d.label)}`).join(', ')}` : ''
   const base =
     f.layout === 'custom' ? { name: 'Your own week', why: 'Built day by day by you. Each lifting day gets the exercises for the muscles it covers.' }
       : f.layout === 'full' ? { name: `Full body, ${n} days`, why: 'Every muscle each session, so each one is trained as often as you lift.' }
@@ -150,7 +155,13 @@ export interface Block {
   title: string
   minutes: number
   items: PlannedExercise[]
+  /** Boxing and Muay Thai parts: what the session works on, and a line about how to fit it in. */
+  strike?: { art: StrikeArt; type: StrikeType; note?: string }
 }
+
+/** Every lift on a day that counts toward its muscles: the lifting, plus the heavy work in boxing and Muay Thai parts. */
+export const liftsOf = (s: Session): PlannedExercise[] =>
+  [...s.exercises, ...s.blocks.filter((b) => b.strike).flatMap((b) => b.items)].filter((x) => isLift(x.exercise))
 
 export interface Session {
   weekday: number
@@ -187,7 +198,7 @@ export interface Program {
 const SET_MIN = { compound: 3, isolation: 2 } // minutes per working set including rest (app convention)
 const WARMUP_MIN = 8
 /** Minutes per stretch, pose or balance drill, both sides (app convention). */
-const ITEM_MIN: Record<ExerciseKind, number> = { strength: 3, mobility: 3, yoga: 2, balance: 3, bone: 3, cardio: 10 }
+const ITEM_MIN: Record<ExerciseKind, number> = { strength: 3, mobility: 3, yoga: 2, balance: 3, bone: 3, cardio: 10, power: 5 }
 export const DEFAULT_EXTRA_MIN = 15
 
 const isPregnant = (p: Profile) => p.meds.pregnant
@@ -288,6 +299,7 @@ export function alternativesFor(e: Exercise, f: FitnessSettings, p: Profile): Ex
     return pool.filter((x) => kindOf(x) === 'balance' || (!isLift(x) && x.stress?.includes('balance')))
   }
   if (k === 'cardio') return pool.filter((x) => kindOf(x) === 'cardio')
+  if (k === 'power') return pool.filter((x) => x.family === e.family)
   return pool
     .filter((x) => (kindOf(x) === 'mobility' || kindOf(x) === 'yoga') && regionOverlap(x, e) > 0)
     .sort((a, b) => regionOverlap(b, e) - regionOverlap(a, e) || Number(kindOf(b) === k) - Number(kindOf(a) === k) || a.name.localeCompare(b.name))
@@ -296,8 +308,9 @@ export function alternativesFor(e: Exercise, f: FitnessSettings, p: Profile): Ex
 /** Everything you could add to a day, by kind, leaving out what's already on it. */
 export function addableFor(s: Session, f: FitnessSettings, p: Profile): Record<ExerciseKind, Exercise[]> {
   const on = new Set([...s.exercises, ...s.blocks.flatMap((b) => b.items)].map((x) => x.exercise.id))
-  const out: Record<ExerciseKind, Exercise[]> = { strength: [], mobility: [], yoga: [], balance: [], bone: [], cardio: [] }
-  for (const e of usableExercises(f, p)) if (!on.has(e.id)) out[kindOf(e)].push(e)
+  const out: Record<ExerciseKind, Exercise[]> = { strength: [], mobility: [], yoga: [], balance: [], bone: [], cardio: [], power: [] }
+  // Including the ones the planner only uses for a reason (rotator cuff work, wall sits): you're asking for it.
+  for (const e of EXERCISES) if (!on.has(e.id) && !whyNot(e, f, p)) out[kindOf(e)].push(e)
   out.strength.sort((a, b) => MUSCLES.findIndex((m) => m.id === a.primary[0]) - MUSCLES.findIndex((m) => m.id === b.primary[0]) || a.name.localeCompare(b.name))
   return out
 }
@@ -309,6 +322,7 @@ const minutesOf = (list: PlannedExercise[]) => {
   return WARMUP_MIN + lifts.reduce((m, x) => m + x.sets * (x.exercise.compound ? SET_MIN.compound : SET_MIN.isolation), 0) + (list.length - lifts.length - list.filter((x) => x.exercise.id === 'wall_sit').length) * 3
 }
 const blockMinutes = (items: PlannedExercise[]) => items.reduce((m, x) => m + ITEM_MIN[kindOf(x.exercise)], 0)
+const strikeBlockMinutes = (items: PlannedExercise[]) => Math.round(items.reduce((m, x) => m + strikeMinutes(x), 0))
 /** 4 × 2-minute holds with 2 minutes between. */
 export const WALL_SIT_MIN = 16
 
@@ -330,7 +344,7 @@ export function adaptationsFor(e: Exercise, f: FitnessSettings, p: Profile): str
   const out = limitationsOf(f, p).flatMap((l) => (l.cues ?? []).filter((c) => c.when(e)).map((c) => c.text))
   const lift = isLift(e)
   if (lift && hasCondition(p, 'hypertension') && !out.some((t) => /hold your breath/.test(t))) out.push('For your blood pressure: breathe out on the effort, never hold your breath, and keep a couple of reps in reserve.')
-  if (p.meds.pregnant && (lift || kindOf(e) === 'bone')) out.push('In pregnancy: stop and get advice if you feel dizzy, short of breath before starting, chest pain, or any bleeding or fluid loss.')
+  if (p.meds.pregnant && (lift || kindOf(e) === 'bone' || kindOf(e) === 'power')) out.push('In pregnancy: stop and get advice if you feel dizzy, short of breath before starting, chest pain, or any bleeding or fluid loss.')
   return unique(out)
 }
 
@@ -363,13 +377,98 @@ export function stretchFocusPlan(focus: StretchFocus | undefined, trained: Muscl
   return { regions, title }
 }
 
-/** Build the week: layout, exercises, sets, reps, effort and rest, stretches, poses and balance work. */
-export function buildProgram(f: FitnessSettings, p: Profile): Program {
+/** Fewest reps to leave in the tank, from health conditions and limitations. */
+export const minRirOf = (f: FitnessSettings, p: Profile) =>
+  Math.max(0, ...activeConditionTraining(p).map((r) => r.minRir ?? 0), ...limitationsOf(f, p).map((l) => l.minRir ?? 0))
+
+/** Why boxing and Muay Thai stay easy for this person, or nothing when hard work is fine. */
+export function strikeCaution(f: FitnessSettings, p: Profile): string | undefined {
+  if (p.meds.pregnant) return 'In pregnancy, stick to easy shadowboxing: no bag work, jumps or hard twists.'
+  const hit = limitationsOf(f, p).find((l) => ['heart', 'spine_fracture', 'eye', 'hernia'].includes(l.id))
+  return hit && `With ${hit.id === 'heart' ? 'a heart condition' : hit.id === 'spine_fracture' ? 'a past spine fracture' : hit.id === 'eye' ? 'glaucoma or recent eye surgery' : 'a hernia or recent surgery'}, stick to easy shadowboxing until your doctor says all-out work is fine.`
+}
+
+/**
+ * A day's boxing and Muay Thai parts. `turns` counts each art across the week, so sessions alternate;
+ * `lifts` is what the day already trains, which stands in for the heavy part.
+ */
+export function strikeBlocks(f: FitnessSettings, p: Profile, day: { parts: DayPart[]; weekday: number; lifts: PlannedExercise[]; upperElsewhere: boolean },
+  turns: Partial<Record<StrikeArt, number>>, swap: (e: Exercise, taken: PlannedExercise[]) => Exercise, now: Date): Block[] {
+  const blocks: Block[] = []
+  const noSupine = activeConditionTraining(p).some((r) => r.noSupine)
+  for (const art of STRIKE_ARTS.filter((a) => day.parts.includes(a))) {
+    const turn = (turns[art] = (turns[art] ?? -1) + 1)
+    const type = f.strikeType?.[String(day.weekday)]?.[art] ?? defaultType(turn)
+    const s = strikeSession({
+      art, type, turn, swap,
+      week: strikeWeek(f.striking?.start, now).week,
+      ok: (e) => !whyNot(e, f, p) && !(noSupine && e.supine),
+      beginner: f.experience === 'new',
+      minRir: minRirOf(f, p),
+      gentle: strikeCaution(f, p),
+      noStrain: hasCondition(p, 'hypertension'),
+      taken: [...day.lifts, ...blocks.flatMap((b) => b.items)],
+      second: blocks.length > 0,
+      upperElsewhere: day.upperElsewhere,
+    })
+    if (s.items.length) blocks.push({ kind: art, title: s.title, minutes: strikeBlockMinutes(s.items), items: s.items, strike: { art, type, ...(s.note ? { note: s.note } : {}) } })
+  }
+  return blocks
+}
+
+/** Your own changes to a day: exercises taken out, then added. */
+export function applyDayEdit(s: Session, edit: DayEdit, fits: (e: Exercise) => boolean, asLift: (e: Exercise) => PlannedExercise) {
+  const gone = new Set(edit.remove ?? [])
+  const keep = (x: PlannedExercise) => !gone.has(x.exercise.id) && !(x.swappedFrom && gone.has(x.swappedFrom))
+  // A part that had nothing in it to begin with (a written cool-down, say) stays.
+  const bare = new Set(s.blocks.filter((b) => !b.items.length))
+  s.exercises = s.exercises.filter(keep)
+  for (const b of s.blocks) b.items = b.items.filter(keep)
+  for (const id of edit.add ?? []) {
+    const e = EXERCISE_BY_ID[id]
+    if (!e || gone.has(id) || !fits(e)) continue
+    if ([...s.exercises, ...s.blocks.flatMap((b) => b.items)].some((x) => x.exercise.id === id)) continue
+    if (isLift(e)) {
+      s.exercises.push(asLift(e))
+      continue
+    }
+    const k = kindOf(e)
+    const kind: Block['kind'] = k === 'yoga' || k === 'balance' || k === 'bone' || k === 'cardio' ? k : k === 'power' ? (e.family === 'kick' ? 'muaythai' : 'boxing') : 'stretch'
+    const block = s.blocks.find((b) => b.kind === kind) ?? (k === 'power' ? s.blocks.find((b) => b.strike) : s.blocks.find((b) => b.kind === 'cooldown' && b.items.length))
+      ?? (s.blocks[s.blocks.push({ kind, title: 'Added by you', minutes: 0, items: [] }) - 1])
+    block.items.push(holdLine(e, { added: true }))
+  }
+  s.blocks = s.blocks.filter((b) => b.items.length || bare.has(b))
+}
+/** An exercise you added yourself, with sets and reps for your goal. */
+export const addedLift = (e: Exercise, f: FitnessSettings, p: Profile): PlannedExercise =>
+  ({ exercise: e, sets: e.compound ? 3 : 2, for: e.primary[0], added: true, ...prescription(e, f, e.compound ? minRirOf(f, p) : 0, false) })
+/** Minutes for a day and its parts, once its exercises are settled. */
+export function timeSession(s: Session) {
+  for (const b of s.blocks) {
+    if (b.strike || b.kind === 'boxing' || b.kind === 'muaythai') b.minutes = strikeBlockMinutes(b.items)
+    else if (b.kind !== 'cardio' && b.kind !== 'hiit') b.minutes = blockMinutes(b.items)
+  }
+}
+/** Hard sets per muscle across the week. Add-on work doesn't count, unless `all` says so (a loaded program, where every lift is on purpose). */
+export function weeklySets(sessions: Session[], targets: Record<Muscle, number>, all = false): Program['weekly'] {
+  const weekly = {} as Program['weekly']
+  for (const { id } of MUSCLES) weekly[id] = { target: targets[id], sets: 0 }
+  for (const s of sessions) for (const x of liftsOf(s)) {
+    if (x.exercise.addOnOnly && !all) continue
+    for (const q of x.exercise.primary) weekly[q].sets += x.sets
+    for (const q of x.exercise.secondary) weekly[q].sets += x.sets / 2
+  }
+  return weekly
+}
+
+/** Build the week: layout, exercises, sets, reps, effort and rest, stretches, poses, balance and striking work. */
+export function buildProgram(f: FitnessSettings, p: Profile, now = new Date()): Program {
   const week = weekLayout(f)
   const layout = layoutText(f, week)
   const rules = activeConditionTraining(p)
   const limits = limitationsOf(f, p)
-  const minRir = Math.max(0, ...rules.map((r) => r.minRir ?? 0), ...limits.map((l) => l.minRir ?? 0))
+  const minRir = minRirOf(f, p)
   const noSupine = rules.some((r) => r.noSupine)
   const targets = weeklyTargets(f)
   const usableAll = usableExercises(f, p).filter((e) => !(noSupine && e.supine))
@@ -389,6 +488,7 @@ export function buildProgram(f: FitnessSettings, p: Profile): Program {
   for (const { id } of MUSCLES) hits[id] = liftParts.filter((d) => dayMuscles(d).includes(id)).length
   const seen = {} as Record<Muscle, number>
   const blockSeen: Record<string, number> = {}
+  const strikeTurns: Partial<Record<StrikeArt, number>> = {}
 
   // Your swap wins when it still fits your equipment and body and isn't already in the list.
   const swapped = (picked: Exercise, taken: PlannedExercise[]) => {
@@ -418,7 +518,7 @@ export function buildProgram(f: FitnessSettings, p: Profile): Program {
     return [...mine, ...rest.slice(shift), ...rest.slice(0, shift)]
   }
 
-  const extraBlock = (kind: ExtraDay, dayMusclesList: Muscle[], taken: PlannedExercise[], weekday: number): Block => {
+  const extraBlock = (kind: Exclude<ExtraDay, StrikeArt>, dayMusclesList: Muscle[], taken: PlannedExercise[], weekday: number): Block => {
     const occ = (blockSeen[kind] = (blockSeen[kind] ?? 0) + 1) - 1
     if (kind === 'stretch') {
       const n = Math.max(2, Math.floor(extraMin / ITEM_MIN.mobility))
@@ -591,7 +691,8 @@ export function buildProgram(f: FitnessSettings, p: Profile): Program {
       }
     }
     const blocks: Block[] = []
-    for (const kind of extras) blocks.push(extraBlock(kind, muscles, blocks.flatMap((b) => b.items), weekday))
+    for (const kind of extras) if (kind !== 'boxing' && kind !== 'muaythai') blocks.push(extraBlock(kind, muscles, blocks.flatMap((b) => b.items), weekday))
+    blocks.push(...strikeBlocks(f, p, { parts, weekday, lifts: list, upperElsewhere: hits.chest > 0 && hits.back > 0 }, strikeTurns, swapped, now))
     // Regions or posture goals but no stretch or yoga day: a short cool-down after lifting.
     if (lifts.length && focus.length && !hasStretchDay) {
       const occ = (blockSeen.cooldown = (blockSeen.cooldown ?? 0) + 1) - 1
@@ -682,25 +783,7 @@ export function buildProgram(f: FitnessSettings, p: Profile): Program {
   for (const s of sessions) {
     const edit = f.dayEdits?.[String(s.weekday)]
     if (!edit) continue
-    const gone = new Set(edit.remove ?? [])
-    const keep = (x: PlannedExercise) => !gone.has(x.exercise.id) && !(x.swappedFrom && gone.has(x.swappedFrom))
-    s.exercises = s.exercises.filter(keep)
-    for (const b of s.blocks) b.items = b.items.filter(keep)
-    for (const id of edit.add ?? []) {
-      const e = EXERCISE_BY_ID[id]
-      if (!e || gone.has(id) || !fits(e)) continue
-      const all = [...s.exercises, ...s.blocks.flatMap((b) => b.items)]
-      if (all.some((x) => x.exercise.id === id)) continue
-      if (isLift(e)) {
-        s.exercises.push({ exercise: e, sets: e.compound ? 3 : 2, for: e.primary[0], added: true, ...prescription(e, f, e.compound ? minRir : 0, false, fiberFor(s.weekday, e.primary[0])) })
-      } else {
-        const kind: Block['kind'] = kindOf(e) === 'yoga' ? 'yoga' : kindOf(e) === 'balance' ? 'balance' : kindOf(e) === 'bone' ? 'bone' : kindOf(e) === 'cardio' ? 'cardio' : 'stretch'
-        const block = s.blocks.find((b) => b.kind === kind) ?? s.blocks.find((b) => b.kind === 'cooldown')
-          ?? (s.blocks[s.blocks.push({ kind, title: 'Added by you', minutes: 0, items: [] }) - 1])
-        block.items.push(holdLine(e, { added: true }))
-      }
-    }
-    s.blocks = s.blocks.filter((b) => b.items.length)
+    applyDayEdit(s, edit, fits, (e) => ({ exercise: e, sets: e.compound ? 3 : 2, for: e.primary[0], added: true, ...prescription(e, f, e.compound ? minRir : 0, false, fiberFor(s.weekday, e.primary[0])) }))
   }
 
   // Fit the lifting into the time available: trim non-priority sets first, then priority, never below 2.
@@ -721,17 +804,11 @@ export function buildProgram(f: FitnessSettings, p: Profile): Program {
       s.exercises.splice(s.exercises.indexOf(drop), 1)
       trimmed = true
     }
-    for (const b of s.blocks) if (b.kind !== 'cardio' && b.kind !== 'hiit') b.minutes = blockMinutes(b.items)
+    timeSession(s)
     s.minutes = (s.exercises.length ? minutesOf(s.exercises) : 0) + s.blocks.reduce((m, b) => m + b.minutes, 0)
   }
 
-  const weekly = {} as Program['weekly']
-  for (const { id } of MUSCLES) weekly[id] = { target: targets[id], sets: 0 }
-  for (const s of sessions) for (const x of s.exercises) {
-    if (x.exercise.addOnOnly || !isLift(x.exercise)) continue
-    for (const q of x.exercise.primary) weekly[q].sets += x.sets
-    for (const q of x.exercise.secondary) weekly[q].sets += x.sets / 2
-  }
+  const weekly = weeklySets(sessions, targets)
 
   const warnings: string[] = []
   const notes: string[] = []

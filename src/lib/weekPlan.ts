@@ -1,6 +1,7 @@
 import type { Claim } from '../data/conditions'
-import { isLiftDay, MUSCLES, type DayPart, type LiftDay, type Muscle, type TrainingGoal } from '../data/training'
-import type { CardioType, DayEdit, LiftFocus, FitnessSettings, Profile } from '../types'
+import { STRIKE_ARTS } from '../data/striking'
+import { isLift, isLiftDay, MUSCLES, type DayPart, type LiftDay, type Muscle, type StrikeArt, type TrainingGoal } from '../data/training'
+import type { CardioType, DayEdit, LiftFocus, FitnessSettings, Profile, StrikeType, StrikeTypes } from '../types'
 import { analyzeWeek, CLAIMS, LIMITS, recoveryWindows, type DayLoad, type LoadContext, type Strain } from './muscleLoad'
 import { DAYS } from './plan-utils'
 import { isMuscleDay, moveCardioTypes, sorted } from './dayParts'
@@ -503,10 +504,12 @@ export interface PartHint {
  */
 export function partHint(part: DayPart, weekday: number, week: DayPart[][], loads: Map<number, DayLoad>, windows: Record<Muscle, number>): PartHint | null {
   if (part === 'hiit') return hasLegs(week[weekday]) ? { when: 'same', text: 'shares the day with leg work' } : null
-  if (!isLiftDay(part)) return null
+  // Punches and kicks both start from the legs.
+  const works = part === 'boxing' || part === 'muaythai' ? LEGS : isLiftDay(part) ? CORE[part] : null
+  if (!works) return null
   const clash = (day: number) => {
     const other = loads.get(day)
-    return other ? CORE[part].filter((m) => other.muscles[m].load >= LIMITS.carryFrom && 1 - 24 / windows[m] > LIMITS.recoveredWatch) : []
+    return other ? works.filter((m) => other.muscles[m].load >= LIMITS.carryFrom && 1 - 24 / windows[m] > LIMITS.recoveredWatch) : []
   }
   const before = (weekday + 6) % 7
   const tired = clash(before)
@@ -514,4 +517,54 @@ export function partHint(part: DayPart, weekday: number, week: DayPart[][], load
   const after = (weekday + 1) % 7
   const due = clash(after)
   return due.length ? { when: 'after', text: `${muscleList(due)} trained again on ${DAYS[after]}` } : null
+}
+
+// ---------- Fitting boxing and Muay Thai into a week ----------
+
+export type StrikeGoal = 'punch' | 'kick' | 'both'
+export interface StrikePlan {
+  /** Weekdays with heavy, full-effort work, at least one day apart, and the lighter speed day. */
+  power: [number, number]
+  speed: number
+  arts: StrikeArt[]
+  week: DayPart[][]
+  strikeType: Record<string, StrikeTypes>
+}
+
+const isStrike = (x: DayPart) => STRIKE_ARTS.some((a) => a === x)
+export const withoutStrikes = (week: DayPart[][]) => week.map((d) => d.filter((x) => !isStrike(x)))
+/** Which arts the week holds, if any. */
+export const strikeArtsIn = (week: DayPart[][]): StrikeArt[] => STRIKE_ARTS.filter((a) => week.some((d) => d.includes(a)))
+
+/**
+ * Two power days and one speed day, placed where the legs are freshest. Power days are 48 hours or
+ * more apart, like the trials, and stay off the days around leg training unless they share it.
+ */
+export function strikePlan(f: FitnessSettings, program: Program, goal: StrikeGoal): StrikePlan {
+  const arts: StrikeArt[] = goal === 'punch' ? ['boxing'] : goal === 'kick' ? ['muaythai'] : ['boxing', 'muaythai']
+  const week = withoutStrikes(weekLayout(f))
+  const lifts = (d: number) => program.sessions.find((s) => s.weekday === (d + 7) % 7)?.exercises.filter((x) => isLift(x.exercise)) ?? []
+  const legDay = (d: number) => lifts(d).filter((x) => x.exercise.primary.some((m) => LEGS.includes(m))).reduce((n, x) => n + x.sets, 0) >= 3
+  // With a loaded program, the normal plan's lifting days aren't being done.
+  const busy = (d: number) => lifts(d).length > 0 || week[d].some((x) => !f.customProgram || !isLiftDay(x))
+  const powerCost = (d: number) => (legDay(d) ? 1 : lifts(d).length ? 1.5 : 0) + (legDay(d) ? 0 : (legDay(d - 1) ? 2 : 0) + (legDay(d + 1) ? 1.5 : 0)) + (week[d].includes('hiit') ? 2 : 0)
+  const speedCost = (d: number) => (legDay(d) ? 2 : lifts(d).length ? 0 : 0.5) + (legDay(d - 1) ? 0.75 : 0) + (week[d].includes('hiit') ? 1 : 0)
+  let best: { cost: number; a: number; b: number; c: number } | null = null
+  for (let a = 0; a < 7; a++) for (let b = a + 2; b < 7; b++) {
+    if (a + 7 - b < 2) continue
+    for (let c = 0; c < 7; c++) {
+      if (c === a || c === b) continue
+      const rest = [0, 1, 2, 3, 4, 5, 6].filter((d) => !busy(d) && d !== a && d !== b && d !== c).length
+      // Speed work the day before a power day would take the edge off it.
+      const cost = powerCost(a) + powerCost(b) + speedCost(c) + (rest ? 0 : 3) + (c === (a + 6) % 7 || c === (b + 6) % 7 ? 0.5 : 0) + (Math.min(b - a, a + 7 - b) === 3 ? 0 : 0.25)
+      if (!best || cost < best.cost - 0.001) best = { cost, a, b, c }
+    }
+  }
+  const { a, b, c } = best!
+  const type = (t: StrikeType) => Object.fromEntries(arts.map((x) => [x, t])) as StrikeTypes
+  return {
+    power: [a, b], speed: c, arts,
+    week: week.map((d, i) => (i === a || i === b || i === c ? sorted([...d, ...arts]) : d)),
+    strikeType: { [a]: type('power'), [b]: type('power'), [c]: type('speed') },
+  }
 }

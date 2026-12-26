@@ -132,6 +132,13 @@ function holdComparison(from: Exercise, to: Exercise): SwapComparison {
     if (to.hold && to.hold !== from.hold) points.push({ tone: 'info', text: `The dose changes to ${to.hold}.` })
     return { summary: 'Any cardio that raises your breathing builds fitness; how much and how hard matter more than which kind.', points }
   }
+  if (ka === 'power' || kb === 'power') {
+    points.push(...stressPoints(from, to))
+    if (to.gear.some((g) => g === 'punching_bag') && !from.gear.some((g) => g === 'punching_bag')) points.push({ tone: 'gain', text: 'Hitting something lets you put full force into it, which the air can’t.' })
+    if (from.gear.some((g) => g === 'punching_bag') && !to.gear.some((g) => g === 'punching_bag')) points.push({ tone: 'lose', text: 'Nothing to hit, so you train speed and form more than force.' })
+    if (to.hold && to.hold !== from.hold) points.push({ tone: 'info', text: `The usual dose is ${to.hold}.` })
+    return { summary: 'Both train fast, forceful movement. What matters most is full effort with good form, and enough rest between sets.', points }
+  }
   const ra = from.regions ?? []
   const rb = to.regions ?? []
   const more = rb.filter((r) => !ra.includes(r)).map((r) => REGION_LABEL[r].toLowerCase())
@@ -154,7 +161,7 @@ export function compareExercises(from: Exercise, to: Exercise): SwapComparison {
 }
 
 const STYLE_LABEL: Record<Style, string> = { machine: 'Machine', cable: 'Cable', free: 'Free weights', suspension: 'Suspension straps', band: 'Band', bodyweight: 'Body weight' }
-const KIND_LABEL = { mobility: 'Stretch', yoga: 'Yoga pose', balance: 'Balance drill', bone: 'Bone loading', cardio: 'Cardio', strength: '' } as const
+const KIND_LABEL = { mobility: 'Stretch', yoga: 'Yoga pose', balance: 'Balance drill', bone: 'Bone loading', cardio: 'Cardio', power: 'Speed and power', strength: '' } as const
 /** "Compound · Free weights" or "Yoga pose · 5 breaths each side". */
 export const swapTag = (e: Exercise) => (isLift(e) ? `${e.compound ? 'Compound' : 'Isolation'} · ${STYLE_LABEL[styleOf(e)]}` : `${KIND_LABEL[kindOf(e)]}${e.hold ? ` · ${e.hold}` : ''}`)
 

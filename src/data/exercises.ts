@@ -17,6 +17,7 @@ import { DIAGRAMS_BONE, EX_BONE, FORM_BONE, HEADS_BONE } from './extra/bone'
 import { DIAGRAMS_CARDIO, EX_CARDIO, FORM_CARDIO, HEADS_CARDIO } from './extra/cardio'
 import { DIAGRAMS_MOBILITY_LOWER, EX_MOBILITY_LOWER, FORM_MOBILITY_LOWER, HEADS_MOBILITY_LOWER } from './extra/mobility_lower'
 import { DIAGRAMS_MOBILITY_UPPER, EX_MOBILITY_UPPER, FORM_MOBILITY_UPPER, HEADS_MOBILITY_UPPER } from './extra/mobility_upper'
+import { DIAGRAMS_STRIKING, EX_STRIKING, FORM_STRIKING, HEADS_STRIKING, LIFTS_STRIKING } from './extra/striking'
 import { DIAGRAMS_YOGA, EX_YOGA, FORM_YOGA, HEADS_YOGA } from './extra/yoga'
 import type { Diagram } from '../lib/pose'
 import type { FormGuide } from './form'
@@ -45,6 +46,7 @@ export type Gear =
   | 'cable' | 'cable_dual' | 'smith' | 'leg_press' | 'leg_ext' | 'leg_curl' | 'chest_press' | 'shoulder_press'
   | 'row_machine' | 'pec_deck' | 'calf_machine'
   | 'band' | 'mini_band' | 'suspension' | 'ab_wheel' | 'stability_ball'
+  | 'punching_bag' | 'medicine_ball'
 
 export type EquipmentId =
   | 'dumbbells' | 'kettlebells' | 'barbell_rack' | 'trap_bar' | 'landmine'
@@ -53,14 +55,16 @@ export type EquipmentId =
   | 'shoulder_press' | 'row_machine' | 'pec_deck' | 'calf_machine' | 'assisted_machine'
   | 'suspension' | 'rings' | 'rod_gym' | 'digital_cable' | 'all_in_one'
   | 'bands' | 'mini_bands' | 'ab_wheel' | 'stability_ball'
+  | 'heavy_bag' | 'medicine_ball'
 
-export type EquipmentGroup = 'free' | 'bench' | 'machine' | 'home' | 'small'
+export type EquipmentGroup = 'free' | 'bench' | 'machine' | 'home' | 'small' | 'combat'
 export const EQUIPMENT_GROUPS: { id: EquipmentGroup; label: string }[] = [
   { id: 'free', label: 'Free weights' },
   { id: 'bench', label: 'Benches, bars and boxes' },
   { id: 'home', label: 'Home gym systems' },
   { id: 'machine', label: 'Gym machines' },
   { id: 'small', label: 'Bands and small gear' },
+  { id: 'combat', label: 'Boxing and Muay Thai' },
 ]
 
 export interface Equipment { id: EquipmentId; label: string; detail?: string; group: EquipmentGroup; gives: Gear[] }
@@ -99,6 +103,8 @@ export const EQUIPMENT: Equipment[] = [
   { id: 'mini_bands', label: 'Mini loop bands', group: 'small', gives: ['mini_band'] },
   { id: 'ab_wheel', label: 'Ab wheel', group: 'small', gives: ['ab_wheel'] },
   { id: 'stability_ball', label: 'Stability ball', group: 'small', gives: ['stability_ball'] },
+  { id: 'heavy_bag', label: 'Heavy bag', detail: 'Or a partner holding pads', group: 'combat', gives: ['punching_bag'] },
+  { id: 'medicine_ball', label: 'Medicine ball', detail: '2–4 kg (4–9 lb), and a wall you can throw at', group: 'combat', gives: ['medicine_ball'] },
 ]
 export const EQUIPMENT_BY_ID = Object.fromEntries(EQUIPMENT.map((e) => [e.id, e])) as Record<EquipmentId, Equipment>
 
@@ -108,7 +114,7 @@ export type Access = 'gym' | 'home' | 'bodyweight'
 export const ACCESS: { id: Access; label: string; detail: string; equipment: EquipmentId[] }[] = [
   {
     id: 'gym', label: 'Gym', detail: 'Free weights, benches, cables and machines',
-    equipment: ['dumbbells', 'kettlebells', 'barbell_rack', 'trap_bar', 'landmine', 'flat_bench', 'adjustable_bench', 'pullup_bar', 'dip_station', 'box', 'back_ext_bench', 'cable_station', 'lat_machine', 'smith', 'leg_press', 'leg_ext', 'leg_curl', 'chest_press', 'shoulder_press', 'row_machine', 'pec_deck', 'calf_machine', 'assisted_machine', 'bands', 'mini_bands', 'ab_wheel', 'stability_ball'],
+    equipment: ['dumbbells', 'kettlebells', 'barbell_rack', 'trap_bar', 'landmine', 'flat_bench', 'adjustable_bench', 'pullup_bar', 'dip_station', 'box', 'back_ext_bench', 'cable_station', 'lat_machine', 'smith', 'leg_press', 'leg_ext', 'leg_curl', 'chest_press', 'shoulder_press', 'row_machine', 'pec_deck', 'calf_machine', 'assisted_machine', 'bands', 'mini_bands', 'ab_wheel', 'stability_ball', 'medicine_ball'],
   },
   { id: 'home', label: 'Home with dumbbells', detail: 'Dumbbells, an adjustable bench, a pull-up bar and bands', equipment: ['dumbbells', 'adjustable_bench', 'pullup_bar', 'bands'] },
   { id: 'bodyweight', label: 'No equipment', detail: 'Bodyweight only', equipment: [] },
@@ -144,8 +150,8 @@ export type Stress =
   | 'prone' // lying face down
   | 'impact' // jumping and landing
 
-/** What an exercise is for: lifting builds muscle; the rest are planned on stretch, yoga and balance days. */
-export type ExerciseKind = 'strength' | 'mobility' | 'yoga' | 'balance' | 'bone' | 'cardio'
+/** What an exercise is for: lifting builds muscle; the rest are planned on stretch, yoga, balance, cardio, boxing and Muay Thai days. */
+export type ExerciseKind = 'strength' | 'mobility' | 'yoga' | 'balance' | 'bone' | 'cardio' | 'power'
 
 /** Body regions people can ask to stretch more. */
 export type Region =
@@ -199,6 +205,10 @@ export interface Exercise {
   long?: boolean
   /** One arm or leg at a time. */
   unilateral?: boolean
+  /** What kind of fast work it is (kind "power"); swaps stay within a family. */
+  family?: 'punch' | 'throw' | 'jump' | 'kick'
+  /** Other names people search for. */
+  aka?: string
 }
 
 export const kindOf = (e: Exercise): ExerciseKind => e.kind ?? 'strength'
@@ -227,7 +237,7 @@ const LIFTS: Exercise[] = [
   ex('dip', 'Dip', ['dip_bars'], ['chest', 'triceps'], ['shoulders'], true, 'Lean slightly forward and lower until the upper arms are about level.', { stress: ['shoulder_deep'] }),
   ex('low_high_fly', 'Low-to-high cable fly', ['cable_dual'], ['chest'], ['shoulders'], false, 'Cables low, sweep the hands up to chin height: aims at the upper chest.'),
   // ── Back ──
-  ex('pulldown', 'Lat pulldown', ['cable'], ['back'], ['biceps'], true, 'Pull the bar to the upper chest, driving the elbows down.', { stress: ['overhead'] }),
+  ex('pulldown', 'Cable lat pulldown', ['cable'], ['back'], ['biceps'], true, 'Pull the bar to the upper chest, driving the elbows down.', { stress: ['overhead'], aka: 'lat machine wide grip' }),
   ex('pullup', 'Pull-up or chin-up', ['pullup_bar'], ['back'], ['biceps'], true, 'From a full hang, pull until the chin passes the bar. Use a band for help.', { stress: ['overhead', 'hanging'] }),
   ex('band_pulldown', 'Band lat pulldown', ['band'], ['back'], ['biceps'], true, 'Band anchored high; kneel or sit and pull your elbows down to your sides.', { stress: ['overhead'] }),
   ex('cable_row', 'Seated cable row', ['cable'], ['back'], ['biceps'], true, 'Chest up, pull the handle to the stomach, then reach forward slowly without slumping.'),
@@ -238,12 +248,15 @@ const LIFTS: Exercise[] = [
   ex('trx_row', 'Suspension row', ['suspension'], ['back'], ['biceps'], true, 'Lean back holding the straps, body straight, and pull your chest to your hands; walk your feet forward to make it harder.'),
   ex('band_row', 'Band row', ['band'], ['back'], ['biceps'], true, 'Anchor the band at chest height and pull your elbows back.'),
   ex('inverted_row', 'Inverted row (under a table)', ['bodyweight'], ['back'], ['biceps'], true, 'Lie under a sturdy table, grip the edge and pull your chest up to it. Bend the knees to make it easier.', { stress: ['floor'] }),
+  ex('pulldown_close', 'Close-grip cable lat pulldown', ['cable'], ['back'], ['biceps'], true, 'Palms facing each other on a narrow handle; pull it to your upper chest with your elbows close to your sides.', { stress: ['overhead'], aka: 'v-bar neutral grip' }),
+  ex('pulldown_single', 'One-arm cable lat pulldown', ['cable'], ['back'], ['biceps'], true, 'One handle from a high pulley; drive the elbow down to your side without leaning over.', { stress: ['overhead'], unilateral: true, aka: 'single arm unilateral' }),
   ex('straight_arm', 'Straight-arm pulldown', ['cable'], ['back'], [], false, 'Arms nearly straight, sweep the bar to the thighs; feel it in the lats, not the arms.', { stress: ['overhead'] }),
   ex('superman', 'Prone back extension (superman)', ['bodyweight'], ['back'], ['glutes'], false, 'Face down, lift your chest and arms a few centimetres, squeeze the shoulder blades and hold 3 seconds. Small and controlled.', { stress: ['floor', 'prone'], addOnOnly: true }),
   // ── Shoulders ──
   ex('ohp', 'Seated dumbbell shoulder press', ['dumbbell', 'bench'], ['shoulders'], ['triceps'], true, 'Press up and slightly in, without arching the lower back.', { stress: ['overhead'] }),
   ex('machine_ohp', 'Machine shoulder press', ['shoulder_press'], ['shoulders'], ['triceps'], true, 'Handles start at chin height; press without shrugging.', { stress: ['overhead'] }),
   ex('landmine_press', 'Landmine press', ['barbell', 'landmine'], ['shoulders'], ['chest', 'triceps'], true, 'Press the end of the bar up and forward from the shoulder; the angled path is kinder to sore shoulders than pressing straight up.'),
+  LIFTS_STRIKING.shoulders,
   ex('pike_pushup', 'Pike push-up', ['bodyweight'], ['shoulders'], ['triceps'], true, 'Hips high, lower the head toward the floor between the hands.', { stress: ['overhead', 'wrist_load', 'head_down', 'floor'] }),
   ex('lateral', 'Lateral raise', ['dumbbell'], ['shoulders'], [], false, 'Raise to shoulder height leading with the elbows; light weight, strict form.'),
   ex('cable_lateral', 'Cable lateral raise', ['cable'], ['shoulders'], [], false, 'Cable from the opposite side, raise to shoulder height.'),
@@ -290,6 +303,7 @@ const LIFTS: Exercise[] = [
   ex('bw_split_squat', 'Split squat', ['bodyweight'], ['quads', 'glutes'], [], true, 'Long stance, lower the back knee toward the floor; slow on the way down.', { stress: ['deep_knee', 'balance'] }),
   ex('reverse_lunge', 'Dumbbell reverse lunge', ['dumbbell'], ['quads', 'glutes'], [], true, 'Step back and lower the back knee toward the floor, then push through the front heel to return.', { stress: ['deep_knee', 'balance'] }),
   ex('step_up', 'Step-up', ['box'], ['quads', 'glutes'], [], true, 'Whole foot on a knee-height or lower step, push through it to stand up tall; lower slowly. Hold dumbbells once it’s easy.', { stress: ['balance'] }),
+  LIFTS_STRIKING.quads,
   ex('leg_ext', 'Leg extension', ['leg_ext'], ['quads'], [], false, 'Pause briefly with the legs straight.'),
   ex('wall_sit', 'Wall sit', ['bodyweight'], ['quads'], ['glutes'], false, 'Back flat on a wall, knees bent to a level you can hold for 2 minutes. Breathe throughout.', { isometric: true, addOnOnly: true }),
   // ── Hamstrings ──
@@ -332,6 +346,7 @@ const LIFTS: Exercise[] = [
   ex('trx_fallout', 'Suspension fallout', ['suspension'], ['abs'], [], false, 'Facing away from the anchor, lean into the straps and let the arms go forward overhead with the body straight, then pull back.', { stress: ['overhead'] }),
   ex('hanging_raise', 'Hanging knee raise', ['pullup_bar'], ['abs'], [], false, 'Curl the hips up, not just the knees.', { stress: ['hanging', 'spine_flexion'] }),
   ex('leg_raise', 'Lying leg raise', ['bodyweight'], ['abs'], [], false, 'Lower back pressed down; bend the knees to make it easier, lower slowly to make it harder.', { supine: true, stress: ['floor'] }),
+  LIFTS_STRIKING.abs,
 ]
 
 /** Lifts that load the target muscle hardest where it is stretched (see the long-length trials in compare.ts). */
@@ -343,7 +358,7 @@ for (const e of LIFTS) {
   if (ONE_SIDE.includes(e.id)) e.unilateral = true
 }
 
-export const EXERCISES: Exercise[] = [...LIFTS, ...EX_MOBILITY_UPPER, ...EX_MOBILITY_LOWER, ...EX_YOGA, ...EX_BALANCE, ...EX_BONE, ...EX_CARDIO]
+export const EXERCISES: Exercise[] = [...LIFTS, ...EX_MOBILITY_UPPER, ...EX_MOBILITY_LOWER, ...EX_YOGA, ...EX_BALANCE, ...EX_BONE, ...EX_CARDIO, ...EX_STRIKING]
 
 export const EXERCISE_BY_ID = Object.fromEntries(EXERCISES.map((e) => [e.id, e])) as Record<string, Exercise>
 
@@ -421,15 +436,15 @@ export interface HeadSpec { prime: HeadId[]; assist: HeadId[]; stabilize?: HeadI
 
 export const HEADS: Record<string, HeadSpec> = {
   ...HEADS_CHEST, ...HEADS_BACK, ...HEADS_SHOULDERS, ...HEADS_LEGS, ...HEADS_CORE,
-  ...HEADS_MOBILITY_UPPER, ...HEADS_MOBILITY_LOWER, ...HEADS_YOGA, ...HEADS_BALANCE, ...HEADS_BONE, ...HEADS_CARDIO,
+  ...HEADS_MOBILITY_UPPER, ...HEADS_MOBILITY_LOWER, ...HEADS_YOGA, ...HEADS_BALANCE, ...HEADS_BONE, ...HEADS_CARDIO, ...HEADS_STRIKING,
 }
 
 /** Diagrams and form guides for exercises added with equipment choice; merged into DIAGRAMS and FORM. */
 export const EXTRA_DIAGRAMS: Record<string, Diagram> = {
   ...DIAGRAMS_CHEST, ...DIAGRAMS_BACK, ...DIAGRAMS_SHOULDERS, ...DIAGRAMS_LEGS, ...DIAGRAMS_CORE,
-  ...DIAGRAMS_MOBILITY_UPPER, ...DIAGRAMS_MOBILITY_LOWER, ...DIAGRAMS_YOGA, ...DIAGRAMS_BALANCE, ...DIAGRAMS_BONE, ...DIAGRAMS_CARDIO,
+  ...DIAGRAMS_MOBILITY_UPPER, ...DIAGRAMS_MOBILITY_LOWER, ...DIAGRAMS_YOGA, ...DIAGRAMS_BALANCE, ...DIAGRAMS_BONE, ...DIAGRAMS_CARDIO, ...DIAGRAMS_STRIKING,
 }
 export const EXTRA_FORM: Record<string, FormGuide> = {
   ...FORM_CHEST, ...FORM_BACK, ...FORM_SHOULDERS, ...FORM_LEGS, ...FORM_CORE,
-  ...FORM_MOBILITY_UPPER, ...FORM_MOBILITY_LOWER, ...FORM_YOGA, ...FORM_BALANCE, ...FORM_BONE, ...FORM_CARDIO,
+  ...FORM_MOBILITY_UPPER, ...FORM_MOBILITY_LOWER, ...FORM_YOGA, ...FORM_BALANCE, ...FORM_BONE, ...FORM_CARDIO, ...FORM_STRIKING,
 }

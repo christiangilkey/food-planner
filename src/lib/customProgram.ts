@@ -1,6 +1,6 @@
-import { EXERCISE_BY_ID, isLift, MUSCLES, type Exercise, type Muscle } from '../data/training'
-import type { FitnessSettings, Profile } from '../types'
-import { buildProgram, weeklyTargets, type Block, type PlannedExercise, type Program, type Session } from './training'
+import { DAY_PART_LABEL, EXERCISE_BY_ID, isLift, MUSCLES, type Exercise, type Muscle } from '../data/training'
+import type { DayEdit, FitnessSettings, Profile } from '../types'
+import { addedLift, applyDayEdit, buildProgram, strikeBlocks, timeSession, weekLayout, weeklySets, weeklyTargets, whyNot, type Block, type PlannedExercise, type Program, type Session } from './training'
 
 /**
  * A private program loaded from a file on the phone. Nothing here ships with the app:
@@ -64,6 +64,9 @@ export interface ProgramFile {
 export interface CustomProgram {
   data: ProgramFile
   week: number
+  /** Your own changes while this program is loaded, kept apart from your normal plan's: by weekday, and swaps. */
+  edits?: Record<string, DayEdit>
+  swaps?: Record<string, string>
 }
 
 /* ---------- checking an untrusted file ---------- */
@@ -160,7 +163,26 @@ export function parseCustomProgram(v: unknown): CustomProgram | undefined {
   if (!isObj(v)) return undefined
   const data = parseProgram(v.data)
   if (!data) return undefined
-  return { data, week: int(v.week, 1, data.weeks) ?? 1 }
+  const known = new Set([...Object.keys(EXERCISE_BY_ID), ...(data.exercises ?? []).map((e) => e.id)])
+  const ids = (x: unknown) => arr(x, 40).filter((id): id is string => typeof id === 'string' && known.has(id))
+  const edits: Record<string, DayEdit> = {}
+  if (isObj(v.edits)) {
+    for (const k of ['0', '1', '2', '3', '4', '5', '6']) {
+      const e = v.edits[k]
+      if (!isObj(e)) continue
+      const add = ids(e.add).filter((id) => EXERCISE_BY_ID[id])
+      const remove = ids(e.remove)
+      if (add.length || remove.length) edits[k] = { ...(add.length ? { add } : {}), ...(remove.length ? { remove } : {}) }
+    }
+  }
+  const swaps = isObj(v.swaps)
+    ? Object.fromEntries(Object.entries(v.swaps).filter((x): x is [string, string] => known.has(x[0]) && typeof x[1] === 'string' && Object.hasOwn(EXERCISE_BY_ID, x[1])).slice(0, 100))
+    : {}
+  return {
+    data, week: int(v.week, 1, data.weeks) ?? 1,
+    ...(Object.keys(edits).length ? { edits } : {}),
+    ...(Object.keys(swaps).length ? { swaps } : {}),
+  }
 }
 
 /* ---------- turning it into the week ---------- */
@@ -252,7 +274,55 @@ export function customWeek(c: CustomProgram, f: FitnessSettings): Program {
   }
 }
 
-/** The loaded program if there is one, else the app's own plan. */
-export function programFor(f: FitnessSettings, p: Profile): Program {
-  return f.customProgram ? customWeek(f.customProgram, f) : buildProgram(f, p)
+/**
+ * The loaded program if there is one, else the app's own plan. A loaded program keeps its own
+ * exercises; your swaps, additions and boxing or Muay Thai days go on top.
+ */
+export function programFor(f: FitnessSettings, p: Profile, now = new Date()): Program {
+  const c = f.customProgram
+  if (!c) return buildProgram(f, p, now)
+  const base = customWeek(c, f)
+  const fits = (e: Exercise) => !whyNot(e, f, p)
+  const swapped = (x: PlannedExercise, taken: PlannedExercise[]): PlannedExercise => {
+    const to = EXERCISE_BY_ID[c.swaps?.[x.exercise.id] ?? '']
+    return to && fits(to) && !taken.some((y) => y.exercise.id === to.id) ? { ...x, exercise: to, swappedFrom: x.exercise.id } : x
+  }
+  for (const s of base.sessions) {
+    s.exercises = s.exercises.map((x) => swapped(x, s.exercises))
+    for (const b of s.blocks) b.items = b.items.map((x) => swapped(x, b.items))
+  }
+  const trains = (m: Muscle) => base.sessions.some((s) => s.exercises.some((x) => x.exercise.primary.includes(m)))
+  const upperElsewhere = trains('chest') && trains('back')
+  const turns = {}
+  weekLayout(f).forEach((day, weekday) => {
+    const parts = day.filter((x) => x === 'boxing' || x === 'muaythai')
+    if (!parts.length) return
+    const s = base.sessions.find((x) => x.weekday === weekday)
+    const swapFor = (e: Exercise, taken: PlannedExercise[]) => swapped({ exercise: e, sets: 1, reps: '', rir: '', rest: '' }, taken).exercise
+    const blocks = strikeBlocks(f, p, { parts, weekday, lifts: s?.exercises ?? [], upperElsewhere }, turns, swapFor, now)
+    if (!blocks.length) return
+    const names = parts.map((x) => DAY_PART_LABEL[x])
+    if (s) Object.assign(s, { name: [s.name, ...names].join(' + '), parts: [...s.parts, ...parts], blocks: [...s.blocks, ...blocks] })
+    else base.sessions.push({ weekday, name: names.join(' + '), parts, exercises: [], blocks, minutes: 0 })
+  })
+  base.sessions.sort((a, b) => a.weekday - b.weekday)
+  for (const s of base.sessions) {
+    const edit = c.edits?.[String(s.weekday)]
+    if (edit) applyDayEdit(s, edit, fits, (e) => addedLift(e, f, p))
+    // The program's own warm-up and cool-down keep the time it gives them.
+    timeSession({ ...s, blocks: s.blocks.filter((b) => b.strike || b.items.some((x) => x.added)) })
+    const sets = s.exercises.reduce((n, x) => n + x.sets, 0)
+    s.minutes = Math.round(sets * 1.5) + s.blocks.reduce((m, b) => m + b.minutes, 0)
+  }
+  return { ...base, weekly: weeklySets(base.sessions, weeklyTargets(f), true) }
 }
+
+// ---------- Where your own changes are kept ----------
+
+/** Changes to single days: with the loaded program while there is one, otherwise with your own plan. */
+export const editsOf = (f: FitnessSettings): Record<string, DayEdit> => (f.customProgram ? f.customProgram.edits : f.dayEdits) ?? {}
+export const withEdits = (f: FitnessSettings, edits: Record<string, DayEdit>): Partial<FitnessSettings> =>
+  f.customProgram ? { customProgram: { ...f.customProgram, edits } } : { dayEdits: edits }
+export const swapsOf = (f: FitnessSettings): Record<string, string> => (f.customProgram ? f.customProgram.swaps : f.swaps) ?? {}
+export const withSwaps = (f: FitnessSettings, swaps: Record<string, string>): Partial<FitnessSettings> =>
+  f.customProgram ? { customProgram: { ...f.customProgram, swaps } } : { swaps }

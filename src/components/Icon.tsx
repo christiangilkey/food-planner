@@ -11,7 +11,14 @@ import { Clock } from 'lucide-react'
 import { BookOpen, CircleAlert, CircleCheck, FlaskConical } from 'lucide-react'
 import { Ban, HardDrive, Search } from 'lucide-react'
 import { Flag, Pause, Play, Plus, RotateCcw, Timer } from 'lucide-react'
-import { CalendarCog, Minus, PersonStanding } from 'lucide-react'
+import { CalendarCog, createLucideIcon, Minus, PersonStanding } from 'lucide-react'
+
+// Lucide has no boxing glove, so this one is drawn on its grid in the same style.
+const BoxingGlove = createLucideIcon('BoxingGlove', [
+  ['path', { d: 'M8 16V8a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5v3a5 5 0 0 1-2 4v1', key: 'hand' }],
+  ['path', { d: 'M8 13H6.5A2.5 2.5 0 0 1 4 10.5v0A2.5 2.5 0 0 1 6.5 8H12', key: 'thumb' }],
+  ['path', { d: 'M7.5 16h11v4a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1z', key: 'cuff' }],
+])
 
 const ICONS = {
   activity: Activity, swap: ArrowLeftRight, bean: Bean, bone: Bone, brain: Brain, calendar: CalendarDays, check: Check,
@@ -35,7 +42,7 @@ const ICONS = {
   ban: Ban, hardDrive: HardDrive, search: Search,
   // Train timer
   play: Play, pause: Pause, reset: RotateCcw, timer: Timer, plus: Plus, flag: Flag,
-  minus: Minus, stretch: PersonStanding, week: CalendarCog,
+  minus: Minus, stretch: PersonStanding, week: CalendarCog, glove: BoxingGlove,
 } satisfies Record<string, LucideIcon>
 
 export type IconName = keyof typeof ICONS

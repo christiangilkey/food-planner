@@ -35,7 +35,25 @@ const prone = (torso: number, arm: SidePose['arm']): SidePose => ({ at: ['hip', 
 // Standing in a split stance, facing away from a low pulley behind.
 const splitStand = (arm: SidePose['arm']): SidePose => ({ at: ['hip', 108, 116], torso: 175, arm, leg: { to: [126, G], bend: 'front' }, leg2: { to: [88, G], bend: 'front' } })
 
+// Seated at a lat machine: thighs under the roller, cable from a high arm.
+const pulldownSeat = (hand: SidePose['arm'], torso = 183): SidePose => ({ at: ['hip', 95, 150], torso, arm: hand, leg: { to: [133, G], bend: 'up' } })
+const pulldownFrame: Prop[] = [
+  { t: 'pad', a: [80, 158], b: [112, 158] }, { t: 'line', a: [96, 162], b: [96, 190] },
+  { t: 'roller', at: ['knee', -6, -10], r: 6 }, tower(160, 8), { t: 'line', a: [100, 8], b: [160, 8] },
+  { t: 'cable', from: [104, 10], to: 'hand' },
+]
+
 export const DIAGRAMS_BACK: Record<string, Diagram> = {
+  pulldown_close: {
+    start: pulldownSeat([168, 172]),
+    end: pulldownSeat({ to: [112, 104], bend: 'down' }, 194),
+    props: [...pulldownFrame, { t: 'bar', at: 'hand' }],
+  },
+  pulldown_single: {
+    start: { ...pulldownSeat([170, 172]), arm2: [20, 30] },
+    end: { ...pulldownSeat({ to: [108, 102], bend: 'down' }), arm2: [20, 30] },
+    props: [...pulldownFrame, { t: 'bar', at: 'hand' }],
+  },
   band_pulldown: {
     start: kneel([151, 151]),
     end: kneel({ to: [110, 94], bend: 'down' }),
@@ -88,6 +106,24 @@ export const DIAGRAMS_BACK: Record<string, Diagram> = {
 }
 
 export const FORM_BACK: Record<string, FormGuide> = {
+  pulldown_close: {
+    setup: ['Clip a narrow handle to the cable so your palms face each other.', 'Lock your thighs under the pad.', 'Sit tall with your arms straight and your chest up.'],
+    execution: ['Pull your shoulders down first.', 'Drive your elbows down close to your sides until the handle reaches your upper chest.', 'Let your arms straighten slowly until you feel your lats stretch.'],
+    breathing: 'Out as you pull down, in as the handle rises.',
+    mistakes: ['Leaning far back so it becomes a row.', 'Curling with your arms instead of driving your elbows down.', 'Letting the weight yank your shoulders up.'],
+    easier: 'Lighter weight, or pause at the top between reps.',
+    harder: 'Hold for a second at your chest, or lower over 3 seconds.',
+    stretches: ['kneeling_lat', 'lat_90'],
+  },
+  pulldown_single: {
+    setup: ['Clip a single handle to a high pulley.', 'Sit or half-kneel facing it, slightly toward the working side.', 'Start with your arm straight and your ribs down.'],
+    execution: ['Pull your shoulder blade down.', 'Drive your elbow down to your side, turning your palm toward you if that feels better.', 'Let your arm straighten slowly.', 'Finish one side, then switch.'],
+    breathing: 'Out as you pull, in as your arm goes up.',
+    mistakes: ['Bending sideways to help the weight down.', 'Twisting your trunk toward the cable.', 'Cutting the stretch short at the top.'],
+    easier: 'Lighter weight, or hold the seat with your free hand.',
+    harder: 'Pause with your elbow at your side.',
+    stretches: ['kneeling_lat', 'lat_90'],
+  },
   band_pulldown: {
     setup: ['Anchor the band high, at the top of a door or a bar.', 'Kneel or sit facing the anchor, far enough back that the band is taut with your arms up.', 'Brace and sit tall.'],
     execution: ['Pull your shoulders down first, then drive your elbows down to your sides.', 'Bring your hands to your upper chest.', 'Let your arms rise slowly until they are straight again.'],
@@ -185,6 +221,8 @@ const ROW_ARMS: HeadId[] = ['biceps_long', 'biceps_short', 'brachialis', 'brachi
 
 export const HEADS_BACK: Record<string, HeadSpec> = {
   // ── Vertical pulls ──
+  pulldown_close: { prime: ['lats', 'teres_major'], assist: ['biceps_short', 'biceps_long', 'brachialis', 'brachioradialis', 'traps_lower', 'rhomboids', 'forearms'], stabilize: ['rectus_abdominis'], note: 'Works the lats about like the wide bar; facing palms are often easier on the shoulders and wrists.' },
+  pulldown_single: { prime: ['lats', 'teres_major'], assist: ['biceps_short', 'biceps_long', 'brachialis', 'traps_lower', 'forearms'], stabilize: ['obliques', 'rectus_abdominis'], note: 'One side at a time, so a stronger side can’t take over.' },
   pulldown: { prime: ['lats', 'teres_major'], assist: ['biceps_short', 'biceps_long', 'brachialis', 'traps_lower', 'rhomboids', 'delt_rear', 'forearms'], stabilize: ['rectus_abdominis'], note: 'Pulling to the front works the lats at least as well as behind the neck.' },
   pullup: { prime: ['lats', 'teres_major'], assist: ['biceps_short', 'biceps_long', 'brachialis', 'brachioradialis', 'traps_lower', 'rhomboids', 'forearms'], stabilize: ['rectus_abdominis', 'transverse_abdominis'], note: 'Palms toward you (chin-up) brings the biceps in more.' },
   band_pulldown: { prime: ['lats', 'teres_major'], assist: ['biceps_short', 'biceps_long', 'brachialis', 'traps_lower', 'rhomboids', 'forearms'], stabilize: ['rectus_abdominis'] },

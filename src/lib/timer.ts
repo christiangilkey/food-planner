@@ -38,6 +38,9 @@ export interface IntervalRun {
   laps: number[]
   /** Start the next rep by itself when a break ends. */
   auto: boolean
+  /** Seconds to get ready before the first rep. */
+  leadSec?: number
+  noun?: IntervalSpec['noun']
 }
 
 const KEY = 'food-planner:timer'
@@ -139,6 +142,7 @@ export function intervalSetup(spec: IntervalSpec, key: string) {
     key, reps: spec.reps, sets: spec.sets ?? 1, workSec: spec.workSec, workM: spec.workM,
     restSec: spec.restSec, setRestSec: spec.setRestSec ?? spec.restSec,
     phase: 'idle', rep: 1, set: 1, startedAt: null, endsAt: null, laps: [], auto: true,
+    ...(spec.leadSec ? { leadSec: spec.leadSec } : {}), ...(spec.noun ? { noun: spec.noun } : {}),
   } })
 }
 
@@ -147,6 +151,8 @@ export function lapStart(now = Date.now()) {
   const iv = state.interval
   if (!iv || iv.phase === 'work' || iv.phase === 'done') return
   unlockSound()
+  // Time to put your gloves on and reach the bag, counted down like a break.
+  if (iv.phase === 'idle' && iv.leadSec) return set({ ...state, interval: { ...iv, phase: 'rest', startedAt: now, endsAt: now + iv.leadSec * 1000 } })
   set({ ...state, interval: { ...iv, phase: 'work', startedAt: now, endsAt: iv.workSec ? now + iv.workSec * 1000 : null } })
 }
 
@@ -197,13 +203,16 @@ function intervalTick(now: number) {
   if (!iv || iv.endsAt === null || now < iv.endsAt) return
   const late = now - iv.endsAt > 2000
   const at = iv.endsAt
+  // Very short bursts get one clear beep each way: high to go, low to stop.
+  const short = (iv.workSec ?? 60) <= 10
   if (iv.phase === 'work') {
     breakStart(at)
-    if (!late) alertDone(state.interval?.phase === 'done' ? 3 : 2, 660)
+    if (!late) alertDone(state.interval?.phase === 'done' ? 3 : short ? 1 : 2, 660)
   } else if (iv.phase === 'rest') {
-    if (iv.auto) lapStart(at)
+    // The get-ready countdown always runs into the first rep: you already tapped start.
+    if (iv.auto || !iv.laps.length) lapStart(at)
     else set({ ...state, interval: { ...iv, phase: 'ready', startedAt: null, endsAt: null } })
-    if (!late) alertDone(3, 880)
+    if (!late) alertDone(short ? 1 : 3, 880)
   }
 }
 
@@ -218,7 +227,29 @@ function watchForEnd() {
   if (r.endsAt !== null) endTimer = setTimeout(finishRest, Math.max(0, r.endsAt - Date.now()))
   const iv = state.interval
   if (iv && iv.endsAt !== null) intervalTimer = setTimeout(() => intervalTick(Date.now()), Math.max(0, iv.endsAt - Date.now()))
+  void keepAwake(iv?.phase === 'work' || iv?.phase === 'rest')
 }
+
+/** Keeps the screen on while reps are running: a locked phone can't beep, and gloves can't unlock it. */
+let awake: { release: () => Promise<void> } | undefined
+let wanted = false
+async function keepAwake(on: boolean) {
+  wanted = on
+  try {
+    if (!on) {
+      const held = awake
+      awake = undefined
+      await held?.release()
+    } else if (!awake && typeof document !== 'undefined' && document.visibilityState === 'visible') {
+      const lock = await navigator.wakeLock?.request('screen')
+      if (!lock) return
+      if (!wanted) return void await lock.release()
+      awake = lock
+      lock.addEventListener('release', () => { if (awake === lock) awake = undefined })
+    }
+  } catch { /* not supported or refused: the timer still runs */ }
+}
+if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (wanted) void keepAwake(true) })
 function finishRest() {
   if (state.rest.endsAt === null) return
   set({ ...state, rest: { ...state.rest, endsAt: null, left: 0, done: true } })
@@ -235,7 +266,7 @@ function unlockSound() {
   } catch { /* no sound available */ }
 }
 function alertDone(beeps = 3, freq = 880) {
-  try { navigator.vibrate?.(beeps >= 3 ? [200, 100, 200, 100, 400] : [250, 100, 250]) } catch { /* no vibration */ }
+  try { navigator.vibrate?.(beeps >= 3 ? [200, 100, 200, 100, 400] : beeps === 2 ? [250, 100, 250] : 300) } catch { /* no vibration */ }
   try {
     if (!audio) return
     // A few short beeps.

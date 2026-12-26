@@ -1,4 +1,4 @@
-import { exerciseFor } from '../lib/customProgram'
+import { editsOf, exerciseFor, programFor, swapsOf, withEdits, withSwaps } from '../lib/customProgram'
 import { DIAGRAMS, DRILL_DIAGRAMS } from '../data/diagrams'
 import { FORM, FORM_RULES, STRETCHES, type FormEvidence, type FormRule, type Stretch } from '../data/form'
 import { useMemo, useState } from 'react'
@@ -9,7 +9,7 @@ import { ExerciseNotes } from './ExerciseNotes'
 import { LiftLog } from './LiftLog'
 import { RestBar } from './WorkoutTimer'
 import { compareExercises, headline, swapTag, type SwapPoint } from '../lib/compare'
-import { activePlace, adaptationsFor, alternativesFor, buildProgram, type PlannedExercise } from '../lib/training'
+import { activePlace, adaptationsFor, alternativesFor, type PlannedExercise } from '../lib/training'
 import { loadContext } from '../lib/muscleLoad'
 import { SwapImpact } from './MuscleMaps'
 import type { Program } from '../lib/training'
@@ -198,32 +198,33 @@ function SwapDetail({ from, to, onSwap, impact }: { from: Exercise; to: Exercise
 export function SwapChooser({ x, weekday, state, update, onDone }: ViewProps & { x: PlannedExercise; weekday?: number; onDone: () => void }) {
   const [open, setOpen] = useState<string | null>(null)
   const f = state.fitness
-  const program = useMemo(() => buildProgram(state.fitness, state.profile), [state.fitness, state.profile])
+  const program = useMemo(() => programFor(state.fitness, state.profile), [state.fitness, state.profile])
+  const nameOf = (id: string) => exerciseFor(id, f.customProgram?.data)?.name
   const ctx = useMemo(() => loadContext(state), [state])
   const original = x.swappedFrom ?? x.exercise.id
   const alts = alternativesFor(x.exercise, f, state.profile).filter((e) => e.id !== original)
   const setFit = (patch: Partial<FitnessSettings>) => update((s) => ({ ...s, fitness: { ...s.fitness, ...patch } }))
   const swapTo = (to: string) => {
-    const swaps = { ...f.swaps }
+    const swaps = { ...swapsOf(f) }
     if (to === original) delete swaps[original]
     else swaps[original] = to
-    setFit({ swaps })
+    setFit(withSwaps(f, swaps))
     onDone()
   }
   const removeFromDay = () => {
     if (weekday === undefined) return
     const key = String(weekday)
-    const edit = f.dayEdits?.[key] ?? {}
+    const edit = editsOf(f)[key] ?? {}
     const next = x.added
       ? { ...edit, add: (edit.add ?? []).filter((id) => id !== x.exercise.id) }
       : { ...edit, remove: [...new Set([...(edit.remove ?? []), original])] }
-    setFit({ dayEdits: { ...f.dayEdits, [key]: next } })
+    setFit(withEdits(f, { ...editsOf(f), [key]: next }))
     onDone()
   }
   return (
     <div className="swap-chooser">
-      {x.swappedFrom && EXERCISE_BY_ID[x.swappedFrom] && (
-        <p className="muted small">Your swap for {EXERCISE_BY_ID[x.swappedFrom].name}. <button type="button" className="link small" onClick={() => swapTo(original)}>Go back to it</button></p>
+      {x.swappedFrom && nameOf(x.swappedFrom) && (
+        <p className="muted small">Your swap for {nameOf(x.swappedFrom)}. <button type="button" className="link small" onClick={() => swapTo(original)}>Go back to it</button></p>
       )}
       {alts.length ? (
         <>
@@ -244,12 +245,12 @@ export function SwapChooser({ x, weekday, state, update, onDone }: ViewProps & {
               )
             })}
           </ul>
-          <p className="muted small">A swap applies wherever the plan uses {EXERCISE_BY_ID[original]?.name ?? x.exercise.name}.</p>
+          <p className="muted small">A swap applies wherever {f.customProgram ? 'your program' : 'the plan'} uses {nameOf(original) ?? x.exercise.name}.</p>
         </>
       ) : <p className="muted small">Nothing else for this fits {activePlace(f).name}’s equipment and your limitations. Tick more equipment to see options.</p>}
       <div className="add-row">
         {weekday !== undefined && <button type="button" className="ghost small" onClick={removeFromDay}>Remove from this day</button>}
-        {!x.added && <button type="button" className="ghost small" onClick={() => { setFit({ avoid: [...new Set([...(f.avoid ?? []), x.exercise.id])] }); onDone() }}>Never plan this</button>}
+        {!x.added && !f.customProgram && <button type="button" className="ghost small" onClick={() => { setFit({ avoid: [...new Set([...(f.avoid ?? []), x.exercise.id])] }); onDone() }}>Never plan this</button>}
       </div>
     </div>
   )

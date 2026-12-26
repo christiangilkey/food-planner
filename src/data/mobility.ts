@@ -1,5 +1,7 @@
 import type { Claim } from './conditions'
 import type { Region } from './exercises'
+import { STRIKE_CLAIMS } from './striking'
+import type { ExtraDay } from './training'
 
 /**
  * Posture and mobility goals someone can pick on the Train tab. Each one adds stretches for the
@@ -176,7 +178,9 @@ export const POSTURE_GOALS: PostureGoal[] = [
 export const POSTURE_GOAL_BY_ID = Object.fromEntries(POSTURE_GOALS.map((g) => [g.id, g])) as Record<PostureGoalId, PostureGoal>
 
 /** What stretching, yoga, balance, cardio and HIIT days do, with the evidence. */
-export const DAY_TYPE_CLAIMS: Record<'stretch' | 'yoga' | 'balance' | 'cardio' | 'hiit', Claim[]> = {
+export const DAY_TYPE_CLAIMS: Record<ExtraDay, Claim[]> = {
+  boxing: [STRIKE_CLAIMS.punch, STRIKE_CLAIMS.legs, STRIKE_CLAIMS.bursts],
+  muaythai: [STRIKE_CLAIMS.jumps, STRIKE_CLAIMS.kick, STRIKE_CLAIMS.bands],
   cardio: [
     { text: 'Adults are advised to get 150–300 minutes of moderate aerobic activity a week, or 75–150 minutes of vigorous activity.', evidence: 'strong', sources: ['who_activity'] },
     { text: 'In over 120,000 adults given treadmill tests, higher fitness went with lower death rates at every level, with no upper limit seen.', evidence: 'moderate', sources: ['mandsager_fitness'] },

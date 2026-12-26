@@ -132,7 +132,7 @@ export function IntervalTimer({ spec, itemKey }: { spec: IntervalSpec; itemKey: 
   if (!iv) {
     return (
       <button type="button" className="secondary small with-icon interval-open" onClick={(e) => { e.stopPropagation(); intervalSetup(spec, itemKey) }}>
-        <Icon name="timer" size={15} /> Interval timer
+        <Icon name="timer" size={15} /> {spec.noun === 'round' ? 'Round timer' : 'Interval timer'}
       </button>
     )
   }
@@ -142,12 +142,16 @@ export function IntervalTimer({ spec, itemKey }: { spec: IntervalSpec; itemKey: 
   const pct = phaseMs > 0 ? (shown / phaseMs) * 100 : 0
   const repNo = done + (iv.phase === 'done' ? 0 : 1)
   const what = iv.workM ? `${iv.workM} m` : clock((iv.workSec ?? 0) * 1000)
+  const noun = iv.noun ?? 'rep'
+  const Noun = noun[0].toUpperCase() + noun.slice(1)
   const label =
-    iv.phase === 'work' ? (iv.workM ? `Rep ${repNo}: run ${what}` : `Rep ${repNo}: go hard`)
-    : iv.phase === 'rest' ? `Break, then rep ${repNo}`
-    : iv.phase === 'ready' ? `Ready for rep ${repNo}`
-    : iv.phase === 'done' ? 'All reps done'
-    : iv.sets > 1 ? `${iv.sets} sets of ${iv.reps} × ${what}` : `${total} reps of ${what}`
+    iv.phase === 'rest' && !iv.laps.length ? 'Get ready'
+    : iv.noun && iv.phase === 'work' ? `${Noun} ${repNo}: go`
+    : iv.phase === 'work' ? (iv.workM ? `Rep ${repNo}: run ${what}` : `Rep ${repNo}: go hard`)
+    : iv.phase === 'rest' ? `Break, then ${noun} ${repNo}`
+    : iv.phase === 'ready' ? `Ready for ${noun} ${repNo}`
+    : iv.phase === 'done' ? `All ${noun}s done`
+    : iv.sets > 1 ? `${iv.sets} sets of ${iv.reps} × ${what}` : `${total} ${noun}s of ${what}`
   const avg = iv.laps.length ? iv.laps.reduce((a, b) => a + b, 0) / iv.laps.length : 0
   return (
     <section className={`interval-timer phase-${iv.phase}`} aria-label="Interval timer" onClick={(e) => e.stopPropagation()}>
@@ -160,22 +164,22 @@ export function IntervalTimer({ spec, itemKey }: { spec: IntervalSpec; itemKey: 
           <div className="interval-readout" aria-hidden={iv.phase === 'idle'}>{iv.phase === 'idle' || iv.phase === 'ready' ? what : clock(shown)}</div>
           <div className="timer-bar" aria-hidden="true"><span style={{ width: `${iv.phase === 'rest' ? pct : iv.phase === 'work' && iv.workSec ? 100 - pct : 0}%` }} /></div>
           <div className="timer-actions">
-            <button className="primary" onClick={() => lapStart()} disabled={iv.phase === 'work'}><Icon name="play" size={16} /> Start lap</button>
-            <button className="secondary" onClick={() => breakStart()} disabled={iv.phase !== 'work'}><Icon name="pause" size={16} /> Start break</button>
+            <button className="primary" onClick={() => lapStart()} disabled={iv.phase === 'work'}><Icon name="play" size={16} /> {iv.noun ? (iv.phase === 'rest' ? 'Go now' : 'Start') : 'Start lap'}</button>
+            <button className="secondary" onClick={() => breakStart()} disabled={iv.phase !== 'work'}><Icon name="pause" size={16} /> {iv.noun ? 'Rest now' : 'Start break'}</button>
             <button className="secondary icon-only" onClick={intervalReset} aria-label="Start the reps again"><Icon name="reset" size={16} /></button>
           </div>
         </>
       )}
       {iv.phase === 'done' && (
-        <p className="interval-done">{iv.laps.length} reps · average {clock(avg)}</p>
+        <p className="interval-done">{iv.noun ? `${iv.laps.length} ${noun}s, nice work` : `${iv.laps.length} reps · average ${clock(avg)}`}</p>
       )}
       <div className="row-between interval-foot">
         <button type="button" className={`toggle-chip ${iv.auto ? 'on' : ''}`} aria-pressed={iv.auto} onClick={intervalToggleAuto}>
-          Next rep starts by itself
+          Next {noun} starts by itself
         </button>
         <button type="button" className="link small" onClick={intervalClose}>Close</button>
       </div>
-      {iv.laps.length > 0 && (
+      {iv.laps.length > 0 && !iv.noun && (
         <ol className="timer-laps">
           {iv.laps.map((ms, i) => (
             <li key={i}><span>Rep {i + 1}</span><span className="muted">{iv.sets > 1 ? `set ${Math.floor(i / iv.reps) + 1}` : ''}</span><span>{clock(ms)}</span></li>

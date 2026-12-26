@@ -105,6 +105,10 @@ export interface IntervalSpec {
   restMode: 'jog' | 'walk' | 'stand'
   /** The target, e.g. "about 4:50/km" or "hard: a word or two". */
   target?: string
+  /** Seconds to get ready (put your gloves on, reach the bag) before the first rep. */
+  leadSec?: number
+  /** What one rep is called; "rep" when missing. */
+  noun?: 'round' | 'burst'
 }
 
 export interface RunPart {

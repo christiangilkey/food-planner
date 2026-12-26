@@ -1,13 +1,15 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import {
   EXTRA_DAYS, FIBER_STYLES, HEAD_INFO, HEADS, MUSCLE_DAYS, SPLIT_DAYS, TARGET_CLAIMS,
-  type DayPart, type HeadId, type LiftDay, type Muscle, type MuscleDay,
+  type DayPart, type HeadId, type LiftDay, type Muscle, type MuscleDay, type StrikeArt,
 } from '../data/training'
 import { coveredBy, isCategory, isMuscleDay, setGroup, togglePart, tunable, withFocus } from '../lib/dayParts'
+import { ART_LABEL, STRIKE_ARTS, STRIKE_TYPES, strikeType } from '../data/striking'
 import { CARDIO_TYPES, runOf } from '../lib/running'
+import { defaultType, monday } from '../lib/striking'
 import { usableExercises } from '../lib/training'
 import type { PartHint } from '../lib/weekPlan'
-import type { CardioType, FiberStyle, FitnessSettings, LiftFocus, MuscleFocus, Profile } from '../types'
+import type { CardioType, FiberStyle, FitnessSettings, LiftFocus, MuscleFocus, Profile, StrikeType } from '../types'
 import { Icon } from './Icon'
 import { Why } from './ui'
 
@@ -155,6 +157,16 @@ export function DayChoices({ f, p, setFit, week, weekday, hints, stretchMenu }: 
     const rest = Object.fromEntries(Object.entries(f.cardioType ?? {}).filter(([k]) => k !== key))
     setFit({ week: withDay(setGroup(day, CARDIO, 'cardio')), cardioType: next ? { ...rest, [key]: next } : rest })
   }
+  const strikeOf = (art: StrikeArt): StrikeType =>
+    f.strikeType?.[key]?.[art] ?? defaultType(week.slice(0, weekday).filter((d) => d.includes(art)).length)
+  /** Turns boxing or Muay Thai on with a type, or off. The first one starts the 8-week plan. */
+  const setStrike = (art: StrikeArt, type: StrikeType | null) => {
+    const { [art]: _, ...others } = f.strikeType?.[key] ?? {}
+    const rest = Object.fromEntries(Object.entries(f.strikeType ?? {}).filter(([k]) => k !== key))
+    const mine = type ? { ...others, [art]: type } : others
+    const next = type ? (day.includes(art) ? day : togglePart(day, art)) : day.filter((x) => x !== art)
+    setFit({ week: withDay(next), strikeType: Object.keys(mine).length ? { ...rest, [key]: mine } : rest, ...(f.striking?.start ? {} : { striking: { start: monday() } }) })
+  }
   const muscleChip = (id: MuscleDay) => {
     const x = MUSCLE_DAYS.find((m) => m.id === id)!
     const included = !day.includes(id) && !!coveredBy(day, id)
@@ -164,7 +176,7 @@ export function DayChoices({ f, p, setFit, week, weekday, hints, stretchMenu }: 
   return (
     <>
       <div className="trigger-list">
-        {chip('rest', 'Rest day', !day.length, () => setFit({ week: withDay([]), liftFocus: withFocus(f.liftFocus, weekday, {}) }))}
+        {chip('rest', 'Rest day', !day.length, () => setFit({ week: withDay([]), liftFocus: withFocus(f.liftFocus, weekday, {}), strikeType: Object.fromEntries(Object.entries(f.strikeType ?? {}).filter(([k]) => k !== key)) }))}
       </div>
       {section('Lifting', <>
         <div className="day-ways" role="group" aria-label="How to pick">
@@ -230,6 +242,20 @@ export function DayChoices({ f, p, setFit, week, weekday, hints, stretchMenu }: 
             </p>
           </div>
         )}
+      </>)}
+      {section('Boxing and Muay Thai', <>
+        <div className="trigger-list">
+          {STRIKE_ARTS.map((art) => chip(art, ART_LABEL[art], day.includes(art), () => setStrike(art, day.includes(art) ? null : strikeOf(art)), { title: detailOf(art), hint: day.includes(art) ? undefined : hints?.get(art) }))}
+        </div>
+        {STRIKE_ARTS.filter((art) => day.includes(art)).map((art) => (
+          <div key={art} className="day-menu">
+            <p className="small"><strong>What should {ART_LABEL[art] === 'Boxing' ? 'boxing' : ART_LABEL[art]} work on?</strong></p>
+            <div className="trigger-list">
+              {STRIKE_TYPES[art].map((x) => chip(x.id, x.label, strikeOf(art) === x.id, () => setStrike(art, x.id), { title: x.detail }))}
+            </div>
+            <p className="muted small">{strikeType(art, strikeOf(art)).detail}.</p>
+          </div>
+        ))}
       </>)}
     </>
   )

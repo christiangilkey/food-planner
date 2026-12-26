@@ -3,7 +3,7 @@ import { EXERCISE_BY_ID, isLift, MUSCLES, type Exercise, type Experience, type M
 import type { LiftEntry, LoggedSet } from '../types'
 import { hasValue, inUnit, logKind } from './lifts'
 import { DAYS } from './plan-utils'
-import type { PlannedExercise, Program, Session } from './training'
+import { liftsOf, weeklySets, type PlannedExercise, type Program, type Session } from './training'
 
 /**
  * How hard each muscle is worked on each training day, and whether it is being overworked.
@@ -234,8 +234,7 @@ const empty = (m: Muscle): MuscleDay => ({ muscle: m, sets: 0, load: 0, carry: 0
 /** Each muscle's sets and weighed load in one session. */
 function sessionMuscles(s: Session, h: History): Record<Muscle, MuscleDay> {
   const out = Object.fromEntries(MUSCLE_IDS.map((m) => [m, empty(m)])) as Record<Muscle, MuscleDay>
-  for (const x of s.exercises) {
-    if (!isLift(x.exercise)) continue
+  for (const x of liftsOf(s)) {
     const e = x.exercise
     const novel = h.logging && !h.recent.has(e.id)
     const cost = effortFactor(x.rir) * repFactor(x.reps, e) * (e.long ? 1.15 : 1) * (novel ? 1.2 : 1)
@@ -253,7 +252,7 @@ function sessionMuscles(s: Session, h: History): Record<Muscle, MuscleDay> {
 
 /** Load per muscle from logged entries (effort taken from the plan when the exercise is in it). */
 function loggedLoad(entries: LiftEntry[], program: Program): Partial<Record<Muscle, number>> {
-  const rirOf = (id: string) => program.sessions.flatMap((s) => s.exercises).find((x) => x.exercise.id === id)?.rir ?? '1–2'
+  const rirOf = (id: string) => program.sessions.flatMap(liftsOf).find((x) => x.exercise.id === id)?.rir ?? '1–2'
   const out: Partial<Record<Muscle, number>> = {}
   for (const e of entries) {
     const ex = EXERCISE_BY_ID[e.exercise]
@@ -288,7 +287,7 @@ export function recoveryWindows(ctx: LoadContext): Record<Muscle, number> {
 export function analyzeWeek(program: Program, ctx: LoadContext): Map<number, DayLoad> {
   const h = readHistory(ctx)
   const days = new Map<number, Record<Muscle, MuscleDay>>()
-  for (const s of program.sessions) if (s.exercises.some((x) => isLift(x.exercise))) days.set(s.weekday, sessionMuscles(s, h))
+  for (const s of program.sessions) if (liftsOf(s).length) days.set(s.weekday, sessionMuscles(s, h))
   const planned = (wd: number, m: Muscle) => days.get(wd)?.[m].load ?? 0
   const realByAgo = h.lastDays
     ? [1, 2, 3].map((ago) => loggedLoad(h.lastDays!.filter((e) => daysBetween(e.date, ctx.today) === ago), program))
@@ -387,17 +386,10 @@ export function weekBalance(program: Program, week: Map<number, DayLoad>): WeekM
 
 /** The week with one exercise replaced everywhere the plan uses it (as a real swap would), totals recomputed. */
 export function withSwap(program: Program, fromId: string, to: Exercise): Program {
-  const sessions = program.sessions.map((s) => ({
-    ...s,
-    exercises: s.exercises.map((x) => (x.exercise.id === fromId ? { ...x, exercise: to, swappedFrom: x.swappedFrom ?? fromId } : x)),
-  }))
-  const weekly = Object.fromEntries(MUSCLE_IDS.map((m) => [m, { target: program.weekly[m]?.target ?? 0, sets: 0 }])) as Program['weekly']
-  for (const s of sessions) for (const x of s.exercises) {
-    if (x.exercise.addOnOnly || !isLift(x.exercise)) continue
-    for (const q of x.exercise.primary) weekly[q].sets += x.sets
-    for (const q of x.exercise.secondary) weekly[q].sets += x.sets / 2
-  }
-  return { ...program, sessions, weekly }
+  const put = (x: PlannedExercise) => (x.exercise.id === fromId ? { ...x, exercise: to, swappedFrom: x.swappedFrom ?? fromId } : x)
+  const sessions = program.sessions.map((s) => ({ ...s, exercises: s.exercises.map(put), blocks: s.blocks.map((b) => (b.strike ? { ...b, items: b.items.map(put) } : b)) }))
+  const targets = Object.fromEntries(MUSCLE_IDS.map((m) => [m, program.weekly[m]?.target ?? 0])) as Record<Muscle, number>
+  return { ...program, sessions, weekly: weeklySets(sessions, targets) }
 }
 
 export const MUSCLE_LABEL = LABEL

@@ -1356,3 +1356,14 @@ details.more.card-details > summary .icon-svg { color: var(--ink-2); }
   color: var(--ink); font-size: var(--t-14); text-align: left;
 }
 .sync-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+/* ── Boxing and Muay Thai plan ── */
+.strike-now { display: flex; flex-direction: column; gap: var(--s-8); padding: var(--s-12); border: 1px solid var(--line); border-radius: var(--r-small); }
+.strike-phases { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s-4); margin: 0; padding: 0; list-style: none; }
+.strike-phases li { display: flex; flex-direction: column; padding-top: var(--s-4); border-top: 3px solid var(--line); }
+.strike-phases li.on { border-top-color: var(--action); }
+.strike-days { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.strike-days li { display: flex; gap: var(--s-12); padding: var(--s-8) 0; border-top: 1px solid var(--line); }
+.strike-days li:first-child { border-top: 0; }
+.strike-days strong { min-width: 2.6em; }
+.add-blocked { display: flex; flex-direction: column; gap: 2px; padding: var(--s-12) 0; border-top: 1px solid var(--line); color: var(--ink-2); }

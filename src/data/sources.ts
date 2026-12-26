@@ -491,6 +491,31 @@ export const SOURCES = {
   siminoski_2006: s('Siminoski 2006', 'Historical height loss for detecting vertebral fractures in postmenopausal women', 'Osteoporos Int', 2006, pm(16143833), 'cohort'),
   medline_height: s('MedlinePlus: aging and body shape', 'Aging changes in body shape', 'NIH National Library of Medicine', 2024, 'https://medlineplus.gov/ency/article/003998.htm', 'reference'),
 
+  // ── Punching and kicking power ──
+  pinto_punch: s('Pinto 2026 (punch training)', 'Effects of Specific Training Programs on Punch Performance', 'Sports (Basel)', 2026, pm(42188570), 'trial'),
+  kamandulis_bag: s('Kamandulis 2018 (bag sprints)', 'Sport-Specific Repeated Sprint Training Improves Punching Ability and Upper-Body Aerobic Power in Experienced Amateur Boxers', 'J Strength Cond Res', 2018, pm(28800004), 'trial'),
+  tian_bag: s('Tian 2026 (bag sprints)', 'The effects of 4 weeks of sport-specific repeated sprint training on upper-body strength quality, anaerobic capacity and punching ability of elite male boxers', 'Front Sports Act Living', 2026, pm(42416338), 'trial'),
+  beattie_punch: s('Beattie & Ruddock 2022', 'The Role of Strength on Punch Impact Force in Boxing', 'J Strength Cond Res', 2022, pm(35836314), 'review'),
+  dunn_punch: s('Dunn 2022 (punch force and strength)', 'Relationships Between Punch Impact Force and Upper- and Lower-Body Muscular Strength and Power in Highly Trained Amateur Boxers', 'J Strength Cond Res', 2022, pm(32218063), 'cohort'),
+  loturco_punch: s('Loturco 2016', 'Strength and Power Qualities Are Highly Associated With Punching Impact in Elite Amateur Boxers', 'J Strength Cond Res', 2016, pm(26110348), 'cohort'),
+  dunn_fatigue: s('Dunn 2022 (tired legs)', 'The effect of fatiguing lower-body exercise on punch forces in highly-trained boxers', 'Eur J Sport Sci', 2022, pm(33858296), 'trial'),
+  lee_core: s('Lee & McGill 2017', 'The effect of core training on distal limb performance during ballistic strike manoeuvres', 'J Sports Sci', 2017, pm(27690749), 'trial'),
+  zhang_core: s('Zhang 2025 (core training)', 'Effects of core strength training on the technical skill performance of striking combat sport players: a systematic review', 'PeerJ', 2025, pm(40755806), 'review'),
+  bruzas_plyo: s('Bruzas 2018', 'Effects of plyometric exercise training with external weights on punching ability of experienced amateur boxers', 'J Sports Med Phys Fitness', 2018, pm(27623756), 'trial'),
+  han_velocity: s('Han 2026', 'Effects of In-Season Velocity-Based Resistance Training on Boxing-Specific Performance in Collegiate Boxers: A Companion Report from a Randomized Controlled Trial', 'J Funct Morphol Kinesiol', 2026, pm(42647351), 'trial'),
+  loosemore_hands: s('Loosemore 2017', 'Hand and Wrist Injuries in Elite Boxing: A Longitudinal Prospective Study (2005-2012) of the Great Britain Olympic Boxing Squad', 'Hand (N Y)', 2017, pm(28344531), 'cohort'),
+  sameer_head: s('Sameer 2025', 'A systematic review and meta-analysis unravelling the neuropsychological and neuropathological complications in boxers with head injuries', 'J Sports Sci', 2025, pm(40395035), 'meta-analysis'),
+  tengku_squat_kick: s('Tengku Sulaiman 2026 (squats and kicks)', 'Effects of a six-week combined tire-squat and explosive-kicking programme on roundhouse-kick performance in highly trained male Muay Thai athletes: a parallel-group controlled trial', 'Front Sports Act Living', 2026, pm(42712672), 'trial'),
+  tengku_hiit: s('Tengku Sulaiman 2026 (30-second rounds)', 'Muay Thai-specific high-intensity interval training enhances anaerobic power in elite fighters', 'Front Sports Act Living', 2026, pm(42245086), 'trial'),
+  yu_plyo_kick: s('Yu & Tian 2026', 'Effects of plyometric vs. traditional resistance training on kick performance and anaerobic power in elite taekwondo athletes', 'Front Sports Act Living', 2026, pm(42948177), 'trial'),
+  cheng_plyo_kick: s('Cheng 2026', 'Biomechanical adaptations of kicks following vertical and single-leg plyometric training in competitive Wushu sanda athletes: implications for lower-limb explosive power and balance', 'Front Physiol', 2026, pm(42490875), 'trial'),
+  yuan_plyo: s('Yuan 2025', 'A meta-analysis of the effects of plyometric training on muscle strength and power in martial arts athletes', 'BMC Sports Sci Med Rehabil', 2025, pm(39849510), 'meta-analysis'),
+  jakubiak_band_kick: s('Jakubiak & Saunders 2008', 'The feasibility and efficacy of elastic resistance training for improving the velocity of the Olympic Taekwondo turning kick', 'J Strength Cond Res', 2008, pm(18545189), 'trial'),
+  paulauskas_band_kick: s('Paulauskas 2025', 'Effects of eight weeks incremental elastic resistance training on roundhouse kick quality and physical performance in Taekwondo athletes in a randomized controlled trial', 'Sci Rep', 2025, pm(40301535), 'trial'),
+  huang_kick: s('Huang 2025 (roundhouse mechanics)', 'Kinematic and kinetic demands on better roundhouse kick performances', 'Sports Biomech', 2025, pm(36154864), 'cohort'),
+  razm_kicks: s('Razm 2026', 'Mechanical Efficiency and Injury Risk in Leg Kicks Across Combat Sports: A Narrative Review of Stance, Hip Rotation, and Striking Surface Effects', 'Healthcare (Basel)', 2026, pm(41753943), 'review'),
+  unuvar_copenhagen: s('Unuvar-Yuksel 2025', 'Early strength gains in eccentric hip adduction and adduction-to-abduction ratio following an 8-week Copenhagen Adduction Exercise in elite adolescent taekwondo athletes', 'J Bodyw Mov Ther', 2025, pm(41316591), 'trial'),
+
   // ── Exercise form guides, stretches and lifting rules (generated, see formSources.ts) ──
   ...FORM_SOURCES,
 } satisfies Record<string, Source>

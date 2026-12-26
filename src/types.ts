@@ -1,6 +1,6 @@
 import type { HeadId } from './data/exercises'
 import type { DietTag } from './data/diets'
-import type { Access, DayPart, EquipmentId, Experience, ExtraDay, Layout, Muscle, Region, TrainingGoal } from './data/training'
+import type { Access, DayPart, EquipmentId, Experience, ExtraDay, Layout, Muscle, Region, StrikeArt, TrainingGoal } from './data/training'
 import type { PostureGoalId } from './data/mobility'
 import type { LimitationId } from './data/limitations'
 import type { CustomProgram } from './lib/customProgram'
@@ -435,6 +435,10 @@ export interface FitnessSettings {
   liftFocus?: Record<string, LiftFocus>
   /** Weekday (0 = Monday) → the type of cardio picked for that day. */
   cardioType?: Record<string, CardioType>
+  /** Weekday (0 = Monday) → the type of boxing or Muay Thai session picked for that day. */
+  strikeType?: Record<string, StrikeTypes>
+  /** The 8-week boxing and Muay Thai plan: the Monday it started (YYYY-MM-DD). */
+  striking?: { start?: string }
   /** A private program loaded from a file on this phone; replaces the built week while set. */
   customProgram?: CustomProgram
   /** Running fitness and goal; sets the cardio and HIIT sessions. */
@@ -463,6 +467,9 @@ export interface RunSettings {
  */
 /** A kind of steady cardio; without one, sessions vary with your running level. */
 export type CardioType = 'easy' | 'long' | 'tempo' | 'walk' | 'stairs' | 'bike' | 'row'
+/** What a boxing or Muay Thai session works on. */
+export type StrikeType = 'power' | 'speed' | 'rounds'
+export type StrikeTypes = Partial<Record<StrikeArt, StrikeType>>
 
 /** Rep style: heavy and few reps, light and many, or the plan's usual mix. */
 export type FiberStyle = 'fast' | 'slow' | 'mixed'
